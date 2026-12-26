@@ -44,3 +44,9 @@ Hari praktikum satu mata kuliah. Datanya diolah malam itu juga.
 **Hari latihan** (di kode: `english_days`):
 Hari ketika pengguna latihan bahasa Inggris di Duolingo atau Stimuler, ditandai sendiri.
 _Avoid_: Sesi (itu waktu belajar yang dihitung menitnya)
+
+**Set** (di kode: `gym::Set`):
+Satu rangkaian repetisi satu gerakan gym dengan satu beban.
+
+**Gerakan** (di kode: `exercise`):
+Jenis latihan gym, seperti bench press. Huruf besar dan kecil tidak dibedakan.

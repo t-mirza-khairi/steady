@@ -1,5 +1,6 @@
 mod english;
 mod files;
+mod gym;
 mod labs;
 mod materials;
 mod records;

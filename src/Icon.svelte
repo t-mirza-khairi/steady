@@ -20,6 +20,7 @@
     mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
     flask: "M10 2v7.5L4.7 18.9A2 2 0 0 0 6.5 22h11a2 2 0 0 0 1.8-3.1L14 9.5V2M8.5 2h7M7 16h10",
     languages: "M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6",
+    dumbbell: "M6.5 6v12M17.5 6v12M3 9v6M21 9v6M6.5 12h11",
     play: "M6 4v16l14-8z",
   };
   export type IconName = keyof typeof PATHS;

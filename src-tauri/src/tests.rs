@@ -1,5 +1,5 @@
 //! Every test uses a copy of the data in a temporary folder, never ~/Kuliah.
-use crate::{english, labs, materials, presentations, records::*, reminder, review, commands, mcp, plan, assignments};
+use crate::{english, gym, labs, materials, presentations, records::*, reminder, review, commands, mcp, plan, assignments};
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 use serde_json::{json, Value};
 use std::fs;
@@ -369,6 +369,41 @@ fn english_days_of_this_week() {
     assert_eq!(days("2027-01-20"), [0, 0]); // the emptied file can still be read
     mark("Stimuler", "2027-01-19", true).unwrap();
     assert_eq!(days("2027-01-20"), [0, 1]);
+}
+
+#[test]
+fn gym_keeps_last_and_best_sets() {
+    let d = copy_data();
+    let today = date("2027-01-20");
+    let add = |day: &str, exercise: &str, weight_kg: f64, reps: u32, sets: u32| {
+        gym::add(&d, gym::SetsForm { date: date(day), exercise: exercise.into(), weight_kg, reps, sets }, today)
+    };
+    assert!(gym::list(&d).unwrap().is_empty());
+    add("2027-01-18", "Bench press", 42.5, 5, 1).unwrap();
+    add("2027-01-20", " bench  PRESS ", 40.0, 8, 2).unwrap();
+    add("2027-01-20", "Bench press", 40.0, 6, 1).unwrap();
+    // Entered late, so it must not replace the newer workout.
+    add("2027-01-17", "Bench press", 42.5, 4, 1).unwrap();
+    add("2027-01-19", "Pull up", 0.0, 10, 1).unwrap();
+
+    let e = gym::list(&d).unwrap();
+    assert_eq!(e.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["Bench press", "Pull up"]);
+    assert_eq!(e[0].last.iter().map(|s| s.reps).collect::<Vec<_>>(), [8, 8, 6]);
+    assert_eq!((e[0].best.weight_kg, e[0].best.reps), (42.5, 5));
+
+    let before = fs::read_to_string(d.join("data/gym.csv")).unwrap();
+    assert!(before.starts_with("date,exercise,weight_kg,reps\n2027-01-18,Bench press,42.5,5\n"));
+    for bad in [
+        add("2027-01-21", "Squat", 40.0, 8, 1),
+        add("2027-01-20", " ", 40.0, 8, 1),
+        add("2027-01-20", "Squat", -1.0, 8, 1),
+        add("2027-01-20", "Squat", f64::NAN, 8, 1),
+        add("2027-01-20", "Squat", 40.0, 0, 1),
+        add("2027-01-20", "Squat", 40.0, 8, 0),
+    ] {
+        assert!(bad.is_err());
+    }
+    assert_eq!(fs::read_to_string(d.join("data/gym.csv")).unwrap(), before);
 }
 
 #[test]

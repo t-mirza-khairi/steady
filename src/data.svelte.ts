@@ -62,6 +62,12 @@ export interface Lab {
   day: string | null;
   since: string | null;
 }
+export interface GymSet {
+  date: string;
+  exercise: string;
+  weight_kg: number;
+  reps: number;
+}
 
 /** One data source from Rust. If it cannot be read, its error is kept for display. */
 class Source<T> {
@@ -95,9 +101,10 @@ export const presentations = new Source<Presentations>("list_presentations");
 export const labs = new Source<Lab[]>("list_labs");
 export const dueLabs = new Source<{ folder: string; name: string; date: string }[]>("due_labs");
 export const english = new Source<{ name: string; days: string[] }[]>("english_days");
+export const gym = new Source<{ name: string; last: GymSet[]; best: GymSet }[]>("list_gym");
 export const review = new Source<string | null>("todays_review");
 
-const sources = [today, assignments, categories, activeSession, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, english, review];
+const sources = [today, assignments, categories, activeSession, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, english, gym, review];
 export const loadAll = () => Promise.all(sources.map((s) => s.load()));
 
 /** Runs a change, then reloads all data. Returns the error message, or "" on success. */

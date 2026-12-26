@@ -7,9 +7,9 @@ use std::io::{BufRead, Write};
 
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, dan evaluasi mingguan milik pengguna. \
+const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, latihan gym, dan evaluasi mingguan milik pengguna. \
 Deadline pribadi selalu H-2 dari deadline asli, dan tepat waktu dinilai terhadap deadline pribadi. \
-Jangan mengarang data: durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, dan jawaban evaluasi harus berasal dari pengguna.";
+Jangan mengarang data: durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, beban dan repetisi gym, dan jawaban evaluasi harus berasal dari pengguna.";
 
 /// Every property is required; optional answers are sent as null or an empty string.
 fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Value {
@@ -100,6 +100,14 @@ fn tools() -> Vec<Value> {
             "date": date("Tanggal latihan, YYYY-MM-DD"),
             "done": { "type": "boolean" },
         })),
+        tool("list_gym", "Gerakan gym, terbaru di atas: semua set di latihan terakhir dan set terberat.", true, json!({})),
+        tool("add_gym_sets", "Mencatat set gym yang beban dan repetisinya sama. Panggil sekali per kombinasi, misalnya dua kali untuk 40 kg 2x8 lalu 1x6.", false, json!({
+            "date": date("Tanggal latihan, YYYY-MM-DD, paling lambat hari ini"),
+            "exercise": text("Nama gerakan. Pakai nama dari list_gym kalau sudah ada"),
+            "weight_kg": { "type": "number", "minimum": 0, "maximum": 1000, "description": "Beban dalam kg, 0 = tanpa beban tambahan" },
+            "reps": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Repetisi per set" },
+            "sets": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Jumlah set yang sama" },
+        })),
         tool("todays_review", "Isi evaluasi bertanggal hari ini, atau null.", true, json!({})),
         tool("save_review", "Menyimpan evaluasi mingguan untuk hari ini. Hanya bisa sekali. \
               Yang tidak dijawab pengguna diisi null atau teks kosong.", false, json!({
@@ -165,6 +173,8 @@ fn call(name: &str, a: &Value) -> AppResult<String> {
         "mark_lab" => saved(c::mark_lab(arg(a, "folder")?, arg(a, "date")?, arg(a, "processed")?)),
         "english_days" => show(c::english_days()),
         "mark_english" => saved(c::mark_english(arg(a, "app")?, arg(a, "date")?, arg(a, "done")?)),
+        "list_gym" => show(c::list_gym()),
+        "add_gym_sets" => saved(c::add_gym_sets(parse(a)?)),
         "todays_review" => show(c::todays_review()),
         "save_review" => saved(c::save_review(parse(a)?)),
         _ => Err(format!("Tool \"{name}\" tidak dikenal.")),

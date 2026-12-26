@@ -1,6 +1,6 @@
 //! Commands called by the frontend and the MCP server.
 use crate::files::{file_name, folder_entries, AppResult};
-use crate::{english, labs, materials, presentations, records, reminder, review, plan, assignments};
+use crate::{english, gym, labs, materials, presentations, records, reminder, review, plan, assignments};
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -278,6 +278,16 @@ pub fn mark_english(app: String, date: NaiveDate, done: bool) -> AppResult<()> {
     english::mark(&root(), app, date, done, local_today())
 }
 
+#[tauri::command]
+pub fn list_gym() -> AppResult<Vec<gym::Exercise>> {
+    gym::list(&root())
+}
+
+#[tauri::command]
+pub fn add_gym_sets(form: gym::SetsForm) -> AppResult<()> {
+    gym::add(&root(), form, local_today())
+}
+
 /// Checks every half minute, because a single long sleep would drift while the Mac sleeps.
 fn remind(app: tauri::AppHandle) {
     let mut last_error = String::new();
@@ -320,7 +330,7 @@ pub fn run() {
             discard_session, todays_minutes, week_plan, hours_progress, on_time_progress, output_progress, list_scores, diagnostic_topics, add_scores,
             todays_review, save_review, list_materials, open_material, add_material,
             list_presentations, add_presentation, list_labs, set_lab_day, due_labs, mark_lab, list_categories, add_category,
-            english_days, mark_english
+            english_days, mark_english, list_gym, add_gym_sets
         ])
         .run(tauri::generate_context!())
         .expect("aplikasi gagal dibuka");

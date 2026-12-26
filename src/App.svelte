@@ -6,10 +6,11 @@
   import Assignments from "./Assignments.svelte";
   import Materials from "./Materials.svelte";
   import Presentation from "./Presentation.svelte";
+  import Gym from "./Gym.svelte";
   import Session from "./Session.svelte";
   import Icon from "./Icon.svelte";
 
-  const PAGES = { "Hari ini": "calendar", Tugas: "list", Materi: "book", Presentasi: "mic", Progres: "chart", Evaluasi: "clipboard" } as const;
+  const PAGES = { "Hari ini": "calendar", Tugas: "list", Materi: "book", Presentasi: "mic", Gym: "dumbbell", Progres: "chart", Evaluasi: "clipboard" } as const;
   let page = $state<keyof typeof PAGES>("Hari ini");
 
   loadAll();
@@ -47,6 +48,7 @@
     <div hidden={page !== "Tugas"}><Assignments /></div>
     <div hidden={page !== "Materi"}><Materials /></div>
     <div hidden={page !== "Presentasi"}><Presentation /></div>
+    <div hidden={page !== "Gym"}><Gym /></div>
     <div hidden={page !== "Progres"}><Progress /></div>
     <div hidden={page !== "Evaluasi"}>
       {#key today.value?.date}<Review />{/key}

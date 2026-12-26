@@ -34,6 +34,7 @@ Untuk mencoba dengan salinan data, tambahkan `--env STUDY_DIR=/folder/salinan` s
 | `data/lab-days.csv` | `folder,day,since`: hari lab tiap praktikum |
 | `data/lab-log.csv` | `folder,date,processed`: `false` = hari itu tidak ada lab |
 | `data/english-log.csv` | `date,app`: hari latihan di Duolingo dan Stimuler |
+| `data/gym.csv` | `date,exercise,weight_kg,reps`: satu baris per set, `0` = tanpa beban tambahan |
 | `data/active-session.json` | Ada hanya selama timer berjalan |
 | `data/last-reminder.txt` | Tanggal pengingat terakhir, supaya muncul sekali sehari. Tidak dicadangkan. |
 | `data/backups/` | Salinan file sebelum setiap perubahan. Tidak dihapus otomatis. |
@@ -62,6 +63,7 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Latihan presentasi yang sedang berjalan belum disimpan, jadi hilang kalau aplikasi ditutup. Latihan tidak dihitung sebagai video atau jam belajar.
 - Pengingat data praktikum muncul di Hari ini pada hari lab dan tetap ada sampai ditandai atau sampai lab berikutnya. Paling awal 18 Januari 2027, dan tidak pernah untuk lab sebelum harinya diatur.
 - Hari latihan bahasa Inggris ditandai sendiri, karena Steady tidak tersambung ke Duolingo atau Stimuler. Hanya minggu ini yang bisa diubah, dan latihannya tidak dihitung sebagai jam belajar.
+- Latihan gym tidak dihitung sebagai jam belajar. Set terbaik = beban terberat, lalu repetisi terbanyak. Set yang salah catat diperbaiki atau dihapus di `gym.csv`.
 - Notifikasi muncul sekali sehari mulai 18.30 (Minggu 08.30), hanya kalau latihan bahasa Inggris, data praktikum, atau tugas mendesak belum beres. Steady harus terbuka, dan izin notifikasinya aktif di System Settings. macOS tidak menampilkan notifikasi untuk aplikasi yang sedang di depan, jadi selama jendela Steady aktif, notifikasinya menunggu sampai kamu pindah ke aplikasi lain. Kalau Mac tidur sampai lewat tengah malam, pengingat hari itu dilewati.
 - README tidak punya langkah pertama per hari. Setelah 17 Januari dipakai langkah dari tugas paling mendesak, atau langkah umum per kategori.
 - Evaluasi yang sudah tersimpan hanya ditampilkan. Untuk mengubahnya, edit file `.md`-nya.
