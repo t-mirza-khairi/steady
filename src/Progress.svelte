@@ -1,5 +1,6 @@
 <script lang="ts">
   import { output, formatMinutes, iso, hours, sum, CATEGORIES, scores, formatDate, onTime, topics, runCommand, type Score } from "./data.svelte";
+  import Icon from "./Icon.svelte";
 
   const current = $derived(hours.value?.at(-1));
   const peak = $derived(Math.max(60, ...(hours.value ?? []).flatMap((m) => [sum(m.minutes), sum(m.target)])));
@@ -46,7 +47,7 @@
   <h1>Progres</h1>
 
   <section class="card stack">
-    <h2>Jam belajar minggu ini</h2>
+    <h2><Icon name="timer" size={22} />Jam belajar minggu ini</h2>
     {#if hours.error}
       <p class="alert" role="alert">{hours.error}</p>
     {:else if current}
@@ -66,7 +67,7 @@
   {#if hours.value}
     <section class="card stack">
       <div class="row between">
-        <h2>Tren per minggu</h2>
+        <h2><Icon name="chart" size={22} />Tren per minggu</h2>
         <span class="small muted row"><i class="target-line"></i> target minggu itu</span>
       </div>
       <div class="trend">
@@ -105,7 +106,7 @@
 
   <section class="card stack">
     <div class="row between">
-      <h2>Skor per topik</h2>
+      <h2><Icon name="clipboard" size={22} />Skor per topik</h2>
       {#if !open}<button disabled={!!scores.error} onclick={() => (open = true)}>Tambah skor</button>{/if}
     </div>
     {#each [scores.error, topics.error, error].filter(Boolean) as e, i (i)}<p class="alert" role="alert">{e}</p>{/each}

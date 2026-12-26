@@ -4,9 +4,10 @@
   import Today from "./Today.svelte";
   import Progress from "./Progress.svelte";
   import Assignments from "./Assignments.svelte";
+  import Icon from "./Icon.svelte";
 
-  const PAGES = ["Hari ini", "Tugas", "Progres", "Evaluasi"] as const;
-  let page = $state<(typeof PAGES)[number]>("Hari ini");
+  const PAGES = { "Hari ini": "calendar", Tugas: "list", Progres: "chart", Evaluasi: "clipboard" } as const;
+  let page = $state<keyof typeof PAGES>("Hari ini");
 
   loadAll();
   $effect(() => {
@@ -24,8 +25,15 @@
 
 <div class="shell">
   <nav aria-label="Halaman">
-    {#each PAGES as p (p)}
-      <button class="quiet" aria-current={page === p ? "page" : undefined} onclick={() => (page = p)}>{p}</button>
+    <p class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 3 2.5 9 16 15l13.5-6z" fill="var(--accent-fill)" /><path d="M7.5 13v6l8.5 4 8.5-4v-6L16 17z" fill="var(--accent-fill-end)" /><path d="M28 10v8" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" />
+        <path d="m6 20.5-3.5 2L16 29l13.5-6.5-3.5-2L16 25.200z" fill="#35ab98" />
+      </svg>
+      Pelacak Belajar
+    </p>
+    {#each Object.entries(PAGES) as [p, icon] (p)}
+      <button class="quiet" aria-current={page === p ? "page" : undefined} onclick={() => (page = p as keyof typeof PAGES)}><Icon name={icon} />{p}</button>
     {/each}
     {#if activeSession.value && page !== "Hari ini"}
       <button class="session" onclick={() => (page = "Hari ini")}>
@@ -46,11 +54,20 @@
 </div>
 
 <style>
-  .shell { display: grid; grid-template-columns: 180px 1fr; height: 100vh; }
-  nav { display: flex; flex-direction: column; gap: 4px; padding: 20px 12px; border-right: 1px solid var(--border); }
-  nav button { text-align: left; }
-  nav button[aria-current] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
-  .session { margin-top: auto; display: grid; border-color: var(--accent); }
-  main { overflow-y: auto; padding: 28px 32px 48px; }
-  main > div { max-width: 780px; margin: 0 auto; }
+  .shell { display: grid; grid-template-columns: 212px 1fr; height: 100vh; }
+  nav { display: flex; flex-direction: column; gap: 6px; padding: 20px 16px; background: var(--surface); border-right: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: 17px; font-weight: 600; white-space: nowrap; }
+  nav .quiet { display: flex; align-items: center; gap: 10px; text-align: left; font-weight: 500; }
+  nav .quiet[aria-current] { background: var(--accent-fill); color: var(--on-accent); }
+  nav .quiet[aria-current]::after { content: ""; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--nav-dot); }
+  .session { margin-top: auto; display: grid; text-align: left; border-color: var(--accent); }
+  main {
+    overflow-y: auto; padding: 28px 32px 48px;
+    background:
+      radial-gradient(60% 50% at 100% 12%, var(--wash-sun), transparent),
+      radial-gradient(50% 50% at 0% 90%, var(--wash-sea), transparent),
+      radial-gradient(70% 60% at 100% 100%, var(--wash-sky), transparent),
+      var(--bg);
+  }
+  main > div { max-width: 810px; margin: 0 auto; }
 </style>
