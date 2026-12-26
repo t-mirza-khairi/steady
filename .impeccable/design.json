@@ -1,0 +1,465 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T05:34:41+00:00",
+  "title": "Design System: Pelacak Belajar",
+  "extensions": {
+    "colorMeta": {
+      "aksen": {
+        "role": "primary",
+        "displayName": "Desk Blue",
+        "canonical": "#1f4e8c",
+        "tonalRamp": [
+          "oklch(15% 0.046 257)",
+          "oklch(27% 0.080 257)",
+          "oklch(38% 0.103 257)",
+          "oklch(50% 0.115 257)",
+          "oklch(61% 0.115 257)",
+          "oklch(73% 0.092 257)",
+          "oklch(84% 0.057 257)",
+          "oklch(95% 0.029 257)"
+        ]
+      },
+      "aksen-gelap": {
+        "role": "primary",
+        "displayName": "Desk Blue (dark)",
+        "canonical": "#7fb0ee",
+        "tonalRamp": [
+          "oklch(15% 0.042 255)",
+          "oklch(27% 0.073 255)",
+          "oklch(38% 0.094 255)",
+          "oklch(50% 0.104 255)",
+          "oklch(61% 0.104 255)",
+          "oklch(73% 0.083 255)",
+          "oklch(84% 0.052 255)",
+          "oklch(95% 0.026 255)"
+        ]
+      },
+      "aksen-tipis": {
+        "role": "primary",
+        "displayName": "Blue Wash",
+        "canonical": "#e3ecf8",
+        "tonalRamp": [
+          "oklch(15% 0.008 256)",
+          "oklch(27% 0.013 256)",
+          "oklch(38% 0.017 256)",
+          "oklch(50% 0.019 256)",
+          "oklch(61% 0.019 256)",
+          "oklch(73% 0.015 256)",
+          "oklch(84% 0.009 256)",
+          "oklch(95% 0.005 256)"
+        ]
+      },
+      "aksen-tipis-gelap": {
+        "role": "primary",
+        "displayName": "Blue Wash (dark)",
+        "canonical": "#22324a",
+        "tonalRamp": [
+          "oklch(15% 0.019 258)",
+          "oklch(27% 0.034 258)",
+          "oklch(38% 0.043 258)",
+          "oklch(50% 0.048 258)",
+          "oklch(61% 0.048 258)",
+          "oklch(73% 0.039 258)",
+          "oklch(84% 0.024 258)",
+          "oklch(95% 0.012 258)"
+        ]
+      },
+      "di-aksen": {
+        "role": "primary",
+        "displayName": "On-Accent",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "di-aksen-gelap": {
+        "role": "primary",
+        "displayName": "On-Accent (dark)",
+        "canonical": "#0d1a2b",
+        "tonalRamp": [
+          "oklch(15% 0.015 256)",
+          "oklch(27% 0.027 256)",
+          "oklch(38% 0.035 256)",
+          "oklch(50% 0.038 256)",
+          "oklch(61% 0.038 256)",
+          "oklch(73% 0.031 256)",
+          "oklch(84% 0.019 256)",
+          "oklch(95% 0.010 256)"
+        ]
+      },
+      "latar": {
+        "role": "neutral",
+        "displayName": "Desk Surface",
+        "canonical": "#f5f5f5",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "latar-gelap": {
+        "role": "neutral",
+        "displayName": "Desk Surface (dark)",
+        "canonical": "#181818",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "kartu": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "kartu-gelap": {
+        "role": "neutral",
+        "displayName": "Paper (dark)",
+        "canonical": "#222222",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "garis": {
+        "role": "neutral",
+        "displayName": "Pencil Rule",
+        "canonical": "#dddddd",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "garis-gelap": {
+        "role": "neutral",
+        "displayName": "Pencil Rule (dark)",
+        "canonical": "#393939",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "teks": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1f1f1f",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "teks-gelap": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#ebebeb",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "redup": {
+        "role": "neutral",
+        "displayName": "Faded Ink",
+        "canonical": "#5f5f5f",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "redup-gelap": {
+        "role": "neutral",
+        "displayName": "Faded Ink (dark)",
+        "canonical": "#a9a9a9",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(73% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "bahaya": {
+        "role": "tertiary",
+        "displayName": "Brick Warning",
+        "canonical": "#a8321f",
+        "tonalRamp": [
+          "oklch(15% 0.063 32)",
+          "oklch(27% 0.110 32)",
+          "oklch(38% 0.142 32)",
+          "oklch(50% 0.157 32)",
+          "oklch(61% 0.157 32)",
+          "oklch(73% 0.126 32)",
+          "oklch(84% 0.079 32)",
+          "oklch(95% 0.039 32)"
+        ]
+      },
+      "bahaya-gelap": {
+        "role": "tertiary",
+        "displayName": "Brick Warning (dark)",
+        "canonical": "#ff9b87",
+        "tonalRamp": [
+          "oklch(15% 0.050 32)",
+          "oklch(27% 0.087 32)",
+          "oklch(38% 0.112 32)",
+          "oklch(50% 0.124 32)",
+          "oklch(61% 0.124 32)",
+          "oklch(73% 0.099 32)",
+          "oklch(84% 0.062 32)",
+          "oklch(95% 0.031 32)"
+        ]
+      },
+      "bahaya-tipis": {
+        "role": "tertiary",
+        "displayName": "Brick Wash",
+        "canonical": "#fbeae6",
+        "tonalRamp": [
+          "oklch(15% 0.008 33)",
+          "oklch(27% 0.014 33)",
+          "oklch(38% 0.017 33)",
+          "oklch(50% 0.019 33)",
+          "oklch(61% 0.019 33)",
+          "oklch(73% 0.015 33)",
+          "oklch(84% 0.010 33)",
+          "oklch(95% 0.005 33)"
+        ]
+      },
+      "bahaya-tipis-gelap": {
+        "role": "tertiary",
+        "displayName": "Brick Wash (dark)",
+        "canonical": "#41241e",
+        "tonalRamp": [
+          "oklch(15% 0.018 32)",
+          "oklch(27% 0.032 32)",
+          "oklch(38% 0.041 32)",
+          "oklch(50% 0.046 32)",
+          "oklch(61% 0.046 32)",
+          "oklch(73% 0.037 32)",
+          "oklch(84% 0.023 32)",
+          "oklch(95% 0.011 32)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "the running session timer only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "one page title per screen, with balanced wrapping."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "totals and percentages in Progres. Attached units drop to 15px regular in Faded Ink."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "the first step for today."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "card headings. The large start button uses this size at weight 600."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "everything else. Assignment names are bold."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "field labels, hints, dates under charts and secondary table lines. Table headers use weight 500."
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action in a view.",
+      "html": "<button class=\"ds-primary\">Simpan</button>",
+      "css": ".ds-primary{font:inherit;border:1px solid var(--garis);background:var(--kartu);color:var(--teks);border-radius:8px;padding:7px 14px;cursor:pointer;background:var(--aksen);border-color:var(--aksen);color:var(--di-aksen);font-weight:600}.ds-primary:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}.ds-primary:disabled{opacity:.5;cursor:default}"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Secondary actions.",
+      "html": "<button class=\"ds-default\">Batal</button>",
+      "css": ".ds-default{font:inherit;border:1px solid var(--garis);background:var(--kartu);color:var(--teks);border-radius:8px;padding:7px 14px;cursor:pointer}.ds-default:hover{border-color:var(--aksen)}.ds-default:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Low-emphasis actions.",
+      "html": "<button class=\"ds-quiet\">Ubah</button>",
+      "css": ".ds-quiet{font:inherit;border:1px solid var(--garis);background:var(--kartu);color:var(--teks);border-radius:8px;padding:7px 14px;cursor:pointer;border-color:transparent;background:none;color:var(--redup)}.ds-quiet:hover{border-color:var(--aksen)}.ds-quiet:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Sidebar page list.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Halaman\"><button aria-current=\"page\">Hari ini</button><button>Tugas</button></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:4px;width:156px}.ds-nav button{font:inherit;border:1px solid var(--garis);background:var(--kartu);color:var(--teks);border-radius:8px;padding:7px 14px;cursor:pointer;border-color:transparent;background:none;color:var(--redup);text-align:left}.ds-nav button:hover{border-color:var(--aksen)}.ds-nav button[aria-current]{background:var(--aksen-tipis);color:var(--teks);font-weight:600}.ds-nav button:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}"
+    },
+    {
+      "name": "Category Chips",
+      "kind": "chip",
+      "refersTo": "chip-selected",
+      "description": "Single choice of study category.",
+      "html": "<div class=\"ds-chips\"><label><input type=\"radio\" name=\"ds-k\" checked>Matematika</label><label><input type=\"radio\" name=\"ds-k\">Rust</label></div>",
+      "css": ".ds-chips{display:flex;gap:10px;color:var(--teks)}.ds-chips label{position:relative;border:1px solid var(--garis);border-radius:8px;padding:6px 12px;cursor:pointer}.ds-chips label:has(:checked){border-color:var(--aksen);background:var(--aksen-tipis)}.ds-chips label:has(:focus-visible){outline:2px solid var(--aksen);outline-offset:2px}.ds-chips input{position:absolute;opacity:0;pointer-events:none}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Container for one group of content.",
+      "html": "<section class=\"ds-card\"><h2>Rencana hari ini</h2><p>Matematika</p></section>",
+      "css": ".ds-card{display:grid;gap:16px;background:var(--kartu);color:var(--teks);border:1px solid var(--garis);border-radius:12px;padding:20px}.ds-card h2{margin:0;font-size:17px}.ds-card p{margin:0}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled form field.",
+      "html": "<label class=\"ds-field\"><span>Mata kuliah</span><input></label>",
+      "css": ".ds-field{display:grid;gap:4px}.ds-field span{font-size:13px;color:var(--redup)}.ds-field input{font:inherit;color:var(--teks);width:100%;box-sizing:border-box;border:1px solid var(--garis);border-radius:8px;padding:7px 10px;background:var(--latar)}.ds-field input:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}"
+    },
+    {
+      "name": "Error Message",
+      "kind": "custom",
+      "refersTo": "alert",
+      "description": "File or save errors.",
+      "html": "<p class=\"ds-alert\" role=\"alert\">File tidak bisa dibaca.</p>",
+      "css": ".ds-alert{margin:0;background:var(--bahaya-tipis);color:var(--bahaya);border-radius:8px;padding:10px 14px;overflow-wrap:anywhere}"
+    },
+    {
+      "name": "Progress Bar",
+      "kind": "custom",
+      "refersTo": "aksen",
+      "description": "Category time against target.",
+      "html": "<div class=\"ds-bar\"><span>Rust</span><div class=\"ds-track\"><div></div></div><span>2 jam / 4 jam</span></div>",
+      "css": ".ds-bar{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;color:var(--teks);font-variant-numeric:tabular-nums}.ds-track{height:10px;border-radius:4px;background:var(--garis);overflow:hidden}.ds-track div{width:50%;height:100%;border-radius:4px;background:var(--aksen)}"
+    },
+    {
+      "name": "Session Timer",
+      "kind": "custom",
+      "refersTo": "display",
+      "description": "Running session readout.",
+      "html": "<div class=\"ds-timer\"><p>Sedang belajar: Matematika</p><strong role=\"timer\">00:25:00</strong></div>",
+      "css": ".ds-timer{color:var(--teks)}.ds-timer p{margin:0;color:var(--redup)}.ds-timer strong{font-size:56px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Study Desk",
+    "overview": "A cleared desk in the evening: only what the session needs is in view. Plain cards sit on a slightly darker page in one column, set in the system typeface. Size and weight carry the hierarchy, and the loudest elements are the main button and the running timer.\n\nThere are no illustrations, icons, gradients, shadows or animations in the interface today. It follows the system's light or dark setting, with the same layout and color roles in both.\n\nThe accent is deep blue, chosen by the owner on 26 December 2026 to replace an earlier green. The surfaces around it are true neutral grays, so blue is the only cool color on screen.",
+    "keyCharacteristics": [
+      "One deep blue accent over true neutral grays",
+      "System type, with seven sizes from 13px to 56px",
+      "Flat, bordered cards in a single column",
+      "Fixed sidebar with text-only navigation",
+      "Light and dark modes with matching roles"
+    ],
+    "rules": [
+      {
+        "name": "The No Green Rule",
+        "body": "Green is not used anywhere in the interface or the app icon. Blue is the accent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Modes Rule",
+        "body": "Every color has a light and a dark value.",
+        "section": "colors"
+      },
+      {
+        "name": "The Steady Digits Rule",
+        "body": "Timers, durations, scores and totals use tabular figures, so numbers do not shift as they change.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "**Do** use the color properties in `src/gaya.css` instead of literal values, so each color is defined in one place.",
+      "**Do** give every new color a light and a dark value.",
+      "**Do** use tabular figures for times, scores and totals.",
+      "**Do** write the value beside a bar, as Progres does.",
+      "**Do** reuse the three existing radii: 12px cards, 8px controls, 4px bars."
+    ],
+    "donts": [
+      "**Don't** use green, including for success or completion.",
+      "**Don't** tint the grays; keep them neutral.",
+      "**Don't** use Brick Warning as the accent; it already means overdue, needs repeating or failed.",
+      "**Don't** add a second typeface to create hierarchy; use the existing sizes and weights."
+    ]
+  }
+}

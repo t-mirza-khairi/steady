@@ -1,0 +1,67 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+The interface is Svelte running in a Tauri desktop window on macOS (default 1000 x 760, minimum 760 x 560). There is no browser or mobile version.
+
+## Users
+
+One person: the owner, a university student using the app on their own Mac. It may assume their schedule, categories and `~/Kuliah` folder. Other users, onboarding and general configuration are out of scope.
+
+The planned study times are Monday to Saturday 19.00-21.30 and Sunday 09.00-13.00. During the preparation period (26 December 2026 to 17 January 2027), ordinary days are 19.00-20.30.
+
+## Product Purpose
+
+Pelacak Belajar is the desktop app for the study framework in `~/Kuliah`. It shows today's focus and first step, times study sessions, tracks assignments, compares progress with targets, and records the weekly evaluation.
+
+The framework's semester goals are a GPA of at least 3.3, portfolio work every week, and being able to give a 10-minute presentation without reading and answer 3 questions by the end of the semester.
+
+**Open decision:** which job comes first when screens compete for attention: starting a session, finishing assignments by H-2, or seeing weekly progress. The owner was asked and has not chosen.
+
+## Positioning
+
+The app works directly on the owner's own study plan. The Markdown and CSV files in `~/Kuliah` are the data, so changing the schedule table in the README changes the targets in the app.
+
+## Operating Context
+
+- **Hari ini:** today's focus, a 5-minute first step, the session timer, today's plan and urgent assignments.
+- **Tugas:** assignments with their real deadline, personal deadline and first step.
+- **Progres:** hours against targets, weekly trend, on-time assignments, videos, Rust commits, and diagnostic and quiz scores.
+- **Evaluasi:** the weekly evaluation, which also chooses a normal or minimum week next. Once saved, it can only be changed by editing its file.
+- Files can be edited outside the app, which reloads them when its window regains focus.
+- From 18 January 2027, targets come from the weekly schedule in `../README.md`. Before that, the daily focus follows `../rencana-persiapan.md`.
+
+## Capabilities and Constraints
+
+- **Plain files stay the data store.** Everything remains readable Markdown, CSV or JSON in `~/Kuliah`, editable without the app. Files are backed up to `data/cadangan/` before each change.
+- **Offline, no account.** No server, sign-in or paid API.
+- **Indonesian interface.** Use the terms in `GLOSSARY.md`, and respect its "Avoid" entries.
+- Categories are fixed: Matematika, Laporan, Teori lain, Rust, Video.
+- A personal deadline is always two days before the real deadline (H-2). On-time is judged against it.
+- An assignment is urgent (mendesak) when it is unfinished and its personal deadline has passed or falls within 3 days.
+- A minimum week has smaller targets for illness, UTS or UAS.
+- Detailed calculation rules are in the "Asumsi" section of `README.md`.
+
+## Brand Commitments
+
+- Name: Pelacak Belajar.
+- Interface language: Indonesian.
+
+## Evidence on Hand
+
+- Real plan and schedule: `../README.md`, `../rencana-persiapan.md`.
+- Sample data used by tests: `src-tauri/contoh/`.
+- App icon source: `src-tauri/icons/sumber.svg`.
+- As of 26 December 2026, `../tugas.md` has no assignments and `../minggu/` has only the template. Never present invented study data as real.
+
+## Product Principles
+
+1. The files are the source of truth; the app is a view and editor for them.
+2. Fit this one owner's routine before adding options for anyone else.
+3. Keep the next step small: something that can be done in 5 minutes.
+4. Judge deadlines by H-2, not the last possible day.
+5. A bad week gets a smaller plan, not a failed one.
