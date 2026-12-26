@@ -25,7 +25,7 @@ Satu rentang belajar dalam satu kategori, dengan jumlah menit yang diakui penggu
 _Avoid_: Log, aktivitas
 
 **Kategori** (di kode: `category`):
-Salah satu dari Matematika, Laporan, Teori lain, Rust, dan Video.
+Jenis belajar: Matematika, Laporan, Teori lain, Rust, Video, dan yang ditambahkan pengguna.
 _Avoid_: Mata kuliah (satu kategori bisa memuat beberapa mata kuliah)
 
 **Masa persiapan** (di kode: `prep_day`):
@@ -33,3 +33,14 @@ _Avoid_: Mata kuliah (satu kategori bisa memuat beberapa mata kuliah)
 
 **Minggu minimum** (di kode: `is_minimum_week`):
 Minggu berantakan yang memakai versi minimum dan target lebih kecil, dipilih lewat evaluasi minggu sebelumnya.
+
+**Latihan presentasi** (di kode: `Practice`):
+Satu kali menjelaskan materi tanpa membaca, dengan durasi target, fokus, dan satu hal yang diperbaiki.
+_Avoid_: Video (itu rekamannya di folder `video/`)
+
+**Hari lab** (di kode: `LabDay`):
+Hari praktikum satu mata kuliah. Datanya diolah malam itu juga.
+
+**Hari latihan** (di kode: `english_days`):
+Hari ketika pengguna latihan bahasa Inggris di Duolingo atau Stimuler, ditandai sendiri.
+_Avoid_: Sesi (itu waktu belajar yang dihitung menitnya)

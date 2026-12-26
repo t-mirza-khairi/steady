@@ -6,7 +6,7 @@
 
 web
 
-The interface is Svelte running in a Tauri desktop window on macOS (default 1000 x 760, minimum 760 x 560). There is no browser or mobile version.
+The interface is Svelte running in a Tauri desktop window on macOS (default 1160 x 800, minimum 760 x 560). There is no browser or mobile version.
 
 ## Users
 
@@ -28,20 +28,23 @@ The app works directly on the owner's own study plan. The Markdown and CSV files
 
 ## Operating Context
 
-- **Hari ini:** today's focus, a 5-minute first step, the session timer, today's plan and urgent assignments.
+- **Hari ini:** today's focus, a 5-minute first step, the session timer, today's plan, urgent assignments, labs whose data still has to be processed, and the days Duolingo and Stimuler were used this week.
 - **Tugas:** assignments with their real deadline, personal deadline and first step.
+- **Materi:** files in `semester_4/<course>/`, newest first, opened in their default Mac app. New files are copied in and never overwrite existing ones. Each praktikum's lab day is set here.
+- **Presentasi:** a 3, 5 or 10 minute speaking practice with the week's focus and one thing to fix next time.
 - **Progres:** hours against targets, weekly trend, on-time assignments, videos, Rust commits, and diagnostic and quiz scores.
 - **Evaluasi:** the weekly evaluation, which also chooses a normal or minimum week next. Once saved, it can only be changed by editing its file.
+- **Notification:** once a day at 18.30 (Sunday 08.30) while the app is open, and only when English practice, lab data or an urgent assignment is still open.
 - Files can be edited outside the app, which reloads them when its window regains focus.
 - From 18 January 2027, targets come from the weekly schedule in `../README.md`. Before that, the daily focus follows `../rencana-persiapan.md`.
 
 ## Capabilities and Constraints
 
-- **Plain files stay the data store.** Everything remains readable Markdown, CSV or JSON in `~/Kuliah`, editable without the app. Files are backed up to `data/backups/` before each change.
+- **Plain files stay the data store.** Everything remains readable Markdown, CSV or JSON in `~/Kuliah`, editable without the app. Files are backed up to `data/backups/` before each change, except `last-reminder.txt`, which only holds a date.
 - **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it.
 - **English code.** Code, comments, file names and folder names are in English. Names that mirror the owner's `~/Kuliah` files, such as `tugas.md` and `minggu/`, stay as they are.
 - **Indonesian interface.** Use the terms in `GLOSSARY.md`, and respect its "Avoid" entries.
-- Categories are fixed: Matematika, Laporan, Teori lain, Rust, Video.
+- Built-in categories: Matematika, Laporan, Teori lain, Rust, Video. The owner can add more; those have no targets.
 - A personal deadline is always two days before the real deadline (H-2). On-time is judged against it.
 - An assignment is urgent (mendesak) when it is unfinished and its personal deadline has passed or falls within 3 days.
 - A minimum week has smaller targets for illness, UTS or UAS.

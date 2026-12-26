@@ -1,5 +1,5 @@
 //! Every test uses a copy of the data in a temporary folder, never ~/Kuliah.
-use crate::{records::*, review, commands, mcp, plan, assignments};
+use crate::{english, labs, materials, presentations, records::*, reminder, review, commands, mcp, plan, assignments};
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 use serde_json::{json, Value};
 use std::fs;
@@ -162,6 +162,23 @@ fn timer_persists_and_weekly_totals_add_up() {
     let m = weekly_minutes(&s, date("2027-01-18"));
     assert_eq!((m["Matematika"], m["Rust"], m.len()), (135, 10, 2));
     assert_eq!(weekly_minutes(&s, date("2027-01-11"))["Rust"], 60);
+    let m = minutes_by_category(&s, date("2027-01-18"), 1);
+    assert_eq!((m["Matematika"], m.len()), (90, 1));
+}
+
+#[test]
+fn added_categories_can_be_studied() {
+    let d = copy_data();
+    let started = time("2027-01-18T19:00");
+    assert!(start(&d, "Bahasa Inggris".into(), started).is_err());
+    add_category(&d, "  Bahasa   Inggris ").unwrap();
+    for bad in ["bahasa inggris", "RUST", " ", "nama kategori yang terlalu panjang"] {
+        assert!(add_category(&d, bad).is_err(), "{bad}");
+    }
+    assert_eq!(categories(&d).unwrap()[4..], ["Video", "Bahasa Inggris"]);
+    start(&d, "Bahasa Inggris".into(), started).unwrap();
+    save_session(&d, started + Duration::minutes(30), 30).unwrap();
+    assert_eq!(weekly_minutes(&all_sessions(&d).unwrap(), date("2027-01-18"))["Bahasa Inggris"], 30);
 }
 
 #[test]
@@ -192,6 +209,9 @@ fn plan_and_targets() {
     // Prep: 6 days without Thursday off = 5 x 90 + 240.
     let t = plan::weekly_target(&d, date("2026-12-28")).unwrap();
     assert_eq!(t.values().sum::<u32>(), 690);
+    assert!(plan::day_blocks(&d, date("2026-12-25")).unwrap().is_empty());
+    assert_eq!(plan::day_blocks(&d, date("2027-01-17")).unwrap()[0].minutes, 240);
+    assert_eq!(plan::day_blocks(&d, date("2027-01-18")).unwrap().len(), 2);
     assert_eq!(plan::diagnostic_topics(&d).unwrap().iter().map(|t| t.total).sum::<u32>(), 20);
 }
 
@@ -211,6 +231,7 @@ fn review_and_minimum_week() {
     assert!(review::is_minimum_week(&d, date("2027-01-25")).unwrap());
     assert!(!review::is_minimum_week(&d, date("2027-02-01")).unwrap());
     assert_eq!(plan::weekly_target(&d, date("2027-01-25")).unwrap()["Matematika"], 50);
+    assert!(plan::day_blocks(&d, date("2027-01-25")).unwrap().is_empty());
     assert_eq!(plan::today(&d, date("2027-01-25")).unwrap().minimum.unwrap().len(), 4);
 }
 
@@ -224,6 +245,175 @@ fn scores_are_validated_and_saved() {
     add_scores(&d, vec![s(8)]).unwrap();
     let all = all_scores(&d).unwrap();
     assert_eq!((all.len(), all[1].correct, all[0].topic.as_str()), (2, 8, "Sinyal, bab 1"));
+}
+
+#[test]
+fn lists_materials_and_only_opens_files_inside() {
+    let d = copy_data();
+    let base = d.join("semester_4");
+    fs::create_dir_all(base.join("analisis_vektor/bab 1")).unwrap();
+    fs::create_dir_all(base.join("jaringan")).unwrap();
+    let old = fs::File::create(base.join("analisis_vektor/lama.pdf")).unwrap();
+    old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(9999)).unwrap();
+    for f in ["bab 1/slide.pptx", ".DS_Store", "~$slide.pptx"] {
+        fs::write(base.join("analisis_vektor").join(f), "").unwrap();
+    }
+    std::os::unix::fs::symlink(d.join("tugas.md"), base.join("jaringan/tautan.md")).unwrap();
+
+    let c = materials::list(&d).unwrap();
+    assert_eq!((c[0].name.as_str(), c[1].name.as_str(), c[1].files.len()), ("Analisis vektor", "Jaringan", 0));
+    assert_eq!(c[0].files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["bab 1/slide.pptx", "lama.pdf"]);
+
+    assert!(materials::resolve(&d, &c[0].files[0].path).unwrap().ends_with("analisis_vektor/bab 1/slide.pptx"));
+    let outside = d.join("tugas.md");
+    for bad in ["../tugas.md", outside.to_str().unwrap(), "jaringan/tautan.md", "jaringan", "tidak-ada.pdf"] {
+        assert!(materials::resolve(&d, bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn adds_materials_without_overwriting() {
+    let d = copy_data();
+    let course = d.join("semester_4/jaringan");
+    fs::create_dir_all(&course).unwrap();
+    materials::add(&d, "jaringan", "Slide é 1.pdf", &[0, 255, 10]).unwrap();
+    assert!(materials::add(&d, "jaringan", "Slide é 1.pdf", b"lain").is_err());
+    assert_eq!(fs::read(course.join("Slide é 1.pdf")).unwrap(), [0, 255, 10]);
+    for (folder, name) in [
+        ("jaringan", "../a.pdf"), ("jaringan", "/tmp/a.pdf"), ("jaringan", "a/"), ("jaringan", ""), ("jaringan", ".."),
+        ("jaringan", ".a"), ("..", "a.pdf"), ("", "a.pdf"), ("tidak_ada", "a.pdf"),
+    ] {
+        assert!(materials::add(&d, folder, name, b"x").is_err(), "{folder} {name}");
+    }
+    assert_eq!(fs::read_dir(&course).unwrap().count(), 1); // no temporary file left behind
+}
+
+#[test]
+fn presentation_focus_changes_every_practised_week() {
+    let d = copy_data();
+    let practice = |focus: &str, fix: &str| presentations::PracticeForm {
+        topic: " Teorema  Green ".into(),
+        focus: focus.into(),
+        target_minutes: 3,
+        seconds: 200,
+        fix: fix.into(),
+    };
+    let focus = |t: &str| presentations::list(&d, date(t)).unwrap().focus;
+    assert_eq!(focus("2027-01-20"), "alur");
+    assert!(presentations::add(&d, practice("alur", " "), date("2027-01-20")).is_err());
+    assert!(presentations::add(&d, practice("gaya", "Pelan"), date("2027-01-20")).is_err());
+    presentations::add(&d, practice("alur", "Lebih pelan, jangan \"eh\""), date("2027-01-20")).unwrap();
+    assert_eq!(focus("2027-01-24"), "alur"); // still the same week
+    assert_eq!(focus("2027-01-25"), "gugup");
+    assert_eq!(focus("2027-02-15"), "gugup"); // weeks without practice do not skip a focus
+    presentations::add(&d, practice("tanya jawab", "Ulangi pertanyaan"), date("2027-02-15")).unwrap();
+    assert_eq!(focus("2027-02-22"), "alur");
+    let all = presentations::list(&d, date("2027-02-22")).unwrap().practices;
+    assert_eq!((all.len(), all[0].fix.as_str()), (2, "Ulangi pertanyaan"));
+    assert_eq!((all[1].topic.as_str(), all[1].fix.as_str()), ("Teorema Green", "Lebih pelan, jangan \"eh\""));
+}
+
+#[test]
+fn lab_reminders() {
+    let d = copy_data();
+    fs::create_dir_all(d.join("semester_4/praktikum_sinyal")).unwrap();
+    fs::create_dir_all(d.join("semester_4/sinyal")).unwrap();
+    let lab = "praktikum_sinyal";
+    let set = |day: Option<&str>, t: &str| labs::set_day(&d, lab, day.map(String::from), date(t));
+    let due = |t: &str| labs::due(&d, date(t)).unwrap().into_iter().map(|l| l.date.to_string()).collect::<Vec<_>>();
+    assert_eq!(labs::list(&d).unwrap().len(), 1); // only praktikum folders
+    assert!(labs::set_day(&d, "sinyal", Some("Senin".into()), date("2027-01-20")).is_err());
+    assert!(set(Some("Monday"), "2027-01-20").is_err());
+
+    // Set during the holidays: nothing before classes start on 18 January.
+    set(Some("Rabu"), "2026-12-26").unwrap();
+    assert!(due("2027-01-13").is_empty() && due("2027-01-19").is_empty());
+    assert_eq!(due("2027-01-20"), ["2027-01-20"]);
+    assert_eq!(due("2027-01-26"), ["2027-01-20"]); // stays until the next lab
+    assert_eq!(due("2027-01-27"), ["2027-01-27"]);
+
+    assert!(labs::mark(&d, lab.into(), date("2027-01-19"), true, date("2027-01-20")).is_err());
+    labs::mark(&d, lab.into(), date("2027-01-20"), true, date("2027-01-21")).unwrap();
+    assert!(due("2027-01-21").is_empty());
+    assert_eq!(due("2027-01-27"), ["2027-01-27"]);
+
+    // Changing the day does not ask about a lab from before the change.
+    set(Some("Senin"), "2027-01-28").unwrap();
+    assert!(due("2027-01-28").is_empty());
+    assert_eq!(due("2027-02-01"), ["2027-02-01"]);
+    set(None, "2027-02-01").unwrap();
+    assert!(due("2027-02-01").is_empty() && labs::list(&d).unwrap()[0].day.is_none());
+    set(Some("Senin"), "2027-02-01").unwrap();
+    assert_eq!(due("2027-02-01").len(), 1);
+}
+
+#[test]
+fn english_days_of_this_week() {
+    let d = copy_data();
+    let mark = |app: &str, day: &str, done| english::mark(&d, app.into(), date(day), done, date("2027-01-20"));
+    let days = |t: &str| english::list(&d, date(t)).unwrap().into_iter().map(|a| a.days.len()).collect::<Vec<_>>();
+    assert_eq!(days("2027-01-20"), [0, 0]);
+    assert!(mark("Lainnya", "2027-01-20", true).is_err());
+    assert!(mark("Duolingo", "2027-01-21", true).is_err()); // tomorrow
+    assert!(mark("Duolingo", "2027-01-17", true).is_err()); // last week
+    mark("Duolingo", "2027-01-20", true).unwrap();
+    mark("Duolingo", "2027-01-20", true).unwrap(); // twice counts once
+    mark("Duolingo", "2027-01-18", true).unwrap();
+    mark("Stimuler", "2027-01-20", true).unwrap();
+    assert_eq!(english::list(&d, date("2027-01-20")).unwrap()[0].days, [date("2027-01-18"), date("2027-01-20")]);
+    mark("Duolingo", "2027-01-20", false).unwrap();
+    assert_eq!(days("2027-01-20"), [1, 1]);
+    assert_eq!(days("2027-02-15"), [0, 1]); // older than four weeks
+    mark("Duolingo", "2027-01-18", false).unwrap();
+    mark("Stimuler", "2027-01-20", false).unwrap();
+    assert_eq!(days("2027-01-20"), [0, 0]); // the emptied file can still be read
+    mark("Stimuler", "2027-01-19", true).unwrap();
+    assert_eq!(days("2027-01-20"), [0, 1]);
+}
+
+#[test]
+fn daily_reminder_lists_what_is_open() {
+    let d = copy_data();
+    let today = date("2027-01-20");
+    let open = || reminder::open_items(&d, today).unwrap_or_default();
+    assert_eq!(open(), "Duolingo dan Stimuler belum hari ini.");
+    english::mark(&d, "Duolingo".into(), today, true, today).unwrap();
+    assert_eq!(open(), "Stimuler belum hari ini.");
+    english::mark(&d, "Stimuler".into(), today, true, today).unwrap();
+    assert_eq!(open(), "");
+
+    // Personal deadlines on 23 January (within 3 days) and 24 January (not yet).
+    assignments::add(&d, form("Laporan 1", "2027-01-25")).unwrap();
+    assignments::add(&d, form("Laporan 2", "2027-01-26")).unwrap();
+    assert_eq!(open(), "Tugas mendesak: Laporan 1.");
+    fs::create_dir_all(d.join("semester_4/praktikum_sinyal")).unwrap();
+    labs::set_day(&d, "praktikum_sinyal", Some("Rabu".into()), today).unwrap();
+    assert_eq!(open(), "Olah data: Praktikum sinyal.\nTugas mendesak: Laporan 1.");
+
+    // A broken file is named and does not hide the others.
+    fs::write(d.join("data/english-log.csv"), "rusak\n").unwrap();
+    assert!(open().starts_with("english-log.csv") && open().ends_with("Tugas mendesak: Laporan 1."));
+}
+
+#[test]
+fn reminds_once_a_day() {
+    let d = copy_data();
+    let take = |s: &str| reminder::take(&d, s.parse().unwrap()).unwrap().is_some();
+    // Wednesday from 18.30, Sunday from 08.30.
+    assert!(!take("2027-01-20T18:29:00"));
+    assert!(take("2027-01-20T18:30:00"));
+    assert!(!take("2027-01-20T18:31:00"));
+    assert!(take("2027-01-21T21:00:00")); // the Mac was asleep at 18.30
+    assert!(!take("2027-01-24T08:29:00"));
+    assert!(take("2027-01-24T08:30:00"));
+    // Nothing open at the first check: a deadline that turns up later waits for the next day.
+    let monday = date("2027-01-25");
+    for app in english::APPS {
+        english::mark(&d, app.into(), monday, true, monday).unwrap();
+    }
+    assert!(!take("2027-01-25T18:30:00"));
+    assignments::add(&d, form("Laporan 1", "2027-01-27")).unwrap();
+    assert!(!take("2027-01-25T19:00:00"));
 }
 
 #[test]

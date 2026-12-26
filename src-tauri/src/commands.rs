@@ -1,11 +1,13 @@
 //! Commands called by the frontend and the MCP server.
-use crate::files::{file_name, AppResult};
-use crate::{records, review, plan, assignments};
+use crate::files::{file_name, folder_entries, AppResult};
+use crate::{english, labs, materials, presentations, records, reminder, review, plan, assignments};
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use tauri::Manager;
+use tauri_plugin_notification::NotificationExt;
 
 /// STUDY_DIR lets the app run against a copy of the data.
 fn root() -> PathBuf {
@@ -42,6 +44,16 @@ pub fn mark_assignment(index: usize, line: String, done: bool) -> AppResult<()> 
 }
 
 #[tauri::command]
+pub fn list_categories() -> AppResult<Vec<String>> {
+    records::categories(&root())
+}
+
+#[tauri::command]
+pub fn add_category(name: String) -> AppResult<()> {
+    records::add_category(&root(), &name)
+}
+
+#[tauri::command]
 pub fn active_session() -> AppResult<Option<records::ActiveSession>> {
     records::active_session(&root())
 }
@@ -61,11 +73,39 @@ pub fn discard_session() -> AppResult<()> {
     records::discard(&root())
 }
 
+/// Saved minutes per category today. Separate from `today`, so a broken sessions.csv does not hide the plan.
+#[tauri::command]
+pub fn todays_minutes() -> AppResult<BTreeMap<String, u32>> {
+    Ok(records::minutes_by_category(&records::all_sessions(&root())?, local_today(), 1))
+}
+
 #[derive(Serialize)]
 pub struct Week {
     monday: NaiveDate,
     minutes: BTreeMap<String, u32>,
     target: BTreeMap<String, u32>,
+}
+
+#[derive(Serialize)]
+pub struct Day {
+    date: NaiveDate,
+    minutes: u32,
+    blocks: Vec<plan::Block>,
+}
+
+/// Monday to Sunday of the current week: planned blocks and saved minutes per day.
+#[tauri::command]
+pub fn week_plan() -> AppResult<Vec<Day>> {
+    let root = root();
+    let sessions = records::all_sessions(&root)?;
+    records::monday(local_today())
+        .iter_days()
+        .take(7)
+        .map(|date| {
+            let minutes = records::minutes_by_category(&sessions, date, 1).values().sum();
+            Ok(Day { date, minutes, blocks: plan::day_blocks(&root, date)? })
+        })
+        .collect()
 }
 
 /// The last eight weeks, no earlier than the week the prep plan starts.
@@ -98,12 +138,6 @@ pub fn on_time_progress() -> AppResult<assignments::OnTime> {
 pub struct WeeklyOutput {
     video: usize,
     commit: usize,
-}
-
-fn folder_entries(p: &Path) -> AppResult<Vec<PathBuf>> {
-    std::fs::read_dir(p)
-        .and_then(|d| d.map(|e| e.map(|e| e.path())).collect())
-        .map_err(|e| format!("Tidak bisa membuka {}: {e}", p.display()))
 }
 
 fn count_videos(p: &Path, since: DateTime<Local>) -> AppResult<usize> {
@@ -155,6 +189,31 @@ pub fn output_progress() -> AppResult<WeeklyOutput> {
 }
 
 #[tauri::command]
+pub fn list_materials() -> AppResult<Vec<materials::Course>> {
+    materials::list(&root())
+}
+
+#[tauri::command]
+pub fn open_material(path: String) -> AppResult<()> {
+    materials::open(&root(), &path)
+}
+
+#[derive(Deserialize)]
+struct NewMaterial {
+    folder: String,
+    name: String,
+}
+
+/// The body is the file itself; its course folder and name come as JSON in the "material" header.
+#[tauri::command(async)]
+pub fn add_material(request: tauri::ipc::Request<'_>) -> AppResult<()> {
+    let tauri::ipc::InvokeBody::Raw(content) = request.body() else { return Err("Isi file tidak terkirim.".into()) };
+    let header = request.headers().get("material").ok_or("Nama file tidak terkirim.")?;
+    let m: NewMaterial = serde_json::from_slice(header.as_bytes()).map_err(|e| format!("Nama file tidak terbaca: {e}"))?;
+    materials::add(&root(), &m.folder, &m.name, content)
+}
+
+#[tauri::command]
 pub fn list_scores() -> AppResult<Vec<records::Score>> {
     records::all_scores(&root())
 }
@@ -179,12 +238,89 @@ pub fn save_review(form: review::ReviewForm) -> AppResult<()> {
     review::save(&root(), local_today(), &form)
 }
 
+#[tauri::command]
+pub fn list_presentations() -> AppResult<presentations::Presentations> {
+    presentations::list(&root(), local_today())
+}
+
+#[tauri::command]
+pub fn add_presentation(form: presentations::PracticeForm) -> AppResult<()> {
+    presentations::add(&root(), form, local_today())
+}
+
+#[tauri::command]
+pub fn list_labs() -> AppResult<Vec<labs::Lab>> {
+    labs::list(&root())
+}
+
+#[tauri::command]
+pub fn set_lab_day(folder: String, day: Option<String>) -> AppResult<()> {
+    labs::set_day(&root(), &folder, day, local_today())
+}
+
+#[tauri::command]
+pub fn due_labs() -> AppResult<Vec<labs::DueLab>> {
+    labs::due(&root(), local_today())
+}
+
+#[tauri::command]
+pub fn mark_lab(folder: String, date: NaiveDate, processed: bool) -> AppResult<()> {
+    labs::mark(&root(), folder, date, processed, local_today())
+}
+
+#[tauri::command]
+pub fn english_days() -> AppResult<Vec<english::App>> {
+    english::list(&root(), local_today())
+}
+
+#[tauri::command]
+pub fn mark_english(app: String, date: NaiveDate, done: bool) -> AppResult<()> {
+    english::mark(&root(), app, date, done, local_today())
+}
+
+/// Checks every half minute, because a single long sleep would drift while the Mac sleeps.
+fn remind(app: tauri::AppHandle) {
+    let mut last_error = String::new();
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        // macOS shows no banner for the app in front, so wait until another app is.
+        if app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false)) {
+            continue;
+        }
+        let body = match reminder::take(&root(), Local::now().naive_local()) {
+            Err(e) if e == last_error => None,
+            Err(e) => {
+                last_error = e.clone();
+                Some(e)
+            }
+            Ok(body) => {
+                last_error.clear();
+                body
+            }
+        };
+        if let Some(body) = body {
+            // The plugin does not report it when macOS refuses to show a notification.
+            if let Err(e) = app.notification().builder().title("Cek Steady hari ini").body(body).show() {
+                eprintln!("Notifikasi gagal: {e}");
+            }
+        }
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            let app = app.handle().clone();
+            std::thread::spawn(move || remind(app));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             today, list_assignments, add_assignment, update_assignment, mark_assignment, active_session, start_session, save_session,
-            discard_session, hours_progress, on_time_progress, output_progress, list_scores, diagnostic_topics, add_scores,
-            todays_review, save_review
+            discard_session, todays_minutes, week_plan, hours_progress, on_time_progress, output_progress, list_scores, diagnostic_topics, add_scores,
+            todays_review, save_review, list_materials, open_material, add_material,
+            list_presentations, add_presentation, list_labs, set_lab_day, due_labs, mark_lab, list_categories, add_category,
+            english_days, mark_english
         ])
         .run(tauri::generate_context!())
         .expect("aplikasi gagal dibuka");

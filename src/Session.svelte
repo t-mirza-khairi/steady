@@ -1,0 +1,201 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import {
+    activeSession, today, formatClock, formatDate, formatTime, startMinute, categories, isUrgent, assignments, runCommand, clock, sum,
+  } from "./data.svelte";
+  import Icon from "./Icon.svelte";
+  import Scene from "./Scene.svelte";
+
+  const FIRST_STEPS: Record<string, string> = {
+    Matematika: "Lihat satu contoh soal, tutup, lalu kerjakan ulang.",
+    Laporan: "Buka laporan dan tulis satu kalimat tujuan.",
+    "Teori lain": "Tulis 5 poin dari ingatan, baru cek slide.",
+    Rust: "Buka proyek Rust dan jalankan cargo test.",
+    Video: "Tulis alurnya: masalah, ide utama, satu contoh, kesimpulan.",
+  };
+  const STARS = [[8, 6, 1], [22, 13, 0.6], [35, 4, 0.8], [47, 17, 0.5], [61, 8, 1], [74, 3, 0.6], [88, 11, 0.9], [94, 24, 0.5], [6, 27, 0.7], [16, 38, 0.5], [82, 35, 0.8], [30, 25, 0.4], [70, 22, 0.6]];
+
+  let chosen = $state("");
+  /** Name of the category being added, or undefined while the picker is shown. */
+  let newCategory = $state<string>();
+  let controls = $state<HTMLElement>();
+  let error = $state("");
+  let busy = $state(false);
+  let stoppedAt = $state<number>();
+  let minutes = $state<number>();
+
+  const h = $derived(today.value);
+  const defaultCategory = $derived(h?.minimum ? "Matematika" : (h?.blocks.find((b) => b.category)?.category ?? "Matematika"));
+  const category = $derived(activeSession.value?.category ?? (chosen || defaultCategory));
+  const firstStep = $derived(
+    h?.first_step ?? ((assignments.value ?? []).find((t) => isUrgent(t) && t.first_step)?.first_step || FIRST_STEPS[category] || "Tulis satu langkah yang selesai dalam 5 menit."),
+  );
+  const seconds = $derived(activeSession.value ? ((stoppedAt ?? clock.now) - Date.parse(activeSession.value.start)) / 1000 : 0);
+  const maxMinutes = $derived(Math.max(1, Math.ceil(seconds / 60)));
+  const planned = $derived(h && !h.minimum ? sum(h.blocks.map((b) => b.minutes)) : 0);
+
+  async function run(command: string, args = {}) {
+    busy = true;
+    error = await runCommand(command, args);
+    busy = false;
+    return !error;
+  }
+  async function start() {
+    clock.now = Date.now();
+    await run("start_session", { category });
+  }
+  /** Swaps the picker and the name field, and keeps the keyboard on whichever is shown. */
+  async function nameCategory(name?: string) {
+    newCategory = name;
+    error = "";
+    await tick();
+    controls?.querySelector<HTMLElement>("input, select")?.focus();
+  }
+  async function addCategory(e: SubmitEvent) {
+    e.preventDefault();
+    if (!(await run("add_category", { name: newCategory }))) return;
+    chosen = categories.value?.at(-1) ?? "";
+    await nameCategory();
+  }
+  function stop() {
+    stoppedAt = Date.now();
+    minutes = Math.max(1, Math.round((stoppedAt - Date.parse(activeSession.value!.start)) / 60_000));
+  }
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
+    if (await run("save_session", { end: new Date(stoppedAt!).toISOString(), minutes })) stoppedAt = undefined;
+  }
+  async function discard() {
+    if (await run("discard_session")) stoppedAt = undefined;
+  }
+</script>
+
+<div class="session">
+  <svg class="stars" aria-hidden="true">{#each STARS as [x, y, r], i (i)}<circle cx="{x}%" cy="{y}%" {r} />{/each}</svg>
+  <div class="step">
+    <svg class="emblem" width="60" height="60" viewBox="0 0 60 60" aria-hidden="true">
+      <circle cx="30" cy="30" r="30" fill="#cfe9f5" />
+      <path d="M30 33V20" stroke="#01575c" stroke-width="2.5" stroke-linecap="round" />
+      <path d="M30 25c0-7 5-11 12-11 0 7-5 11-12 11z" fill="#5bb989" /><path d="M30 29c0-6-4-9-10-9 0 6 4 9 10 9z" fill="#a9cf4e" />
+      <path d="M30 34c-5-4-11-5-18-4v15c7-1 13 0 18 4 5-4 11-5 18-4V30c-7-1-13 0-18 4z" fill="#fff" /><path d="M30 34v15c5-4 11-5 18-4V30c-7-1-13 0-18 4z" fill="#dcebf2" />
+      <path d="M16 35q5 0 10 2M16 40q5 0 10 2M44 35q-5 0-10 2M44 40q-5 0-10 2" fill="none" stroke="#1b7685" stroke-width="1.5" stroke-linecap="round" />
+    </svg>
+    {#if activeSession.error}
+      <p class="alert" role="alert">{activeSession.error} Perbaiki atau pindahkan file itu dulu supaya timer bisa dipakai.</p>
+    {:else if activeSession.value}
+      <div>
+        <h2>{firstStep}</h2>
+        <p class="small">Sedang belajar: {category}</p>
+      </div>
+      {#if stoppedAt}
+        <form onsubmit={save}>
+          <label class="minutes">Catat <input type="number" min="1" max={maxMinutes} required bind:value={minutes} /> menit</label>
+          <p class="small">Kurangi menitnya kalau tadi ada jeda atau lupa mematikan timer.</p>
+          <button class="primary" disabled={busy}>Simpan sesi</button>
+          <div class="pair">
+            <button type="button" class="quiet" onclick={() => (stoppedAt = undefined)}>Lanjut belajar</button>
+            <button type="button" class="quiet" disabled={busy} onclick={discard}>Buang sesi</button>
+          </div>
+        </form>
+      {:else}
+        <button class="primary" onclick={stop}>Selesai belajar</button>
+      {/if}
+    {:else}
+      <div>
+        <h2>{firstStep}</h2>
+        <p class="small">Langkah pertama, 5 menit</p>
+      </div>
+      {#if categories.error}<p class="alert" role="alert">{categories.error}</p>{/if}
+      <div class="controls" bind:this={controls}>
+        {#if newCategory === undefined}
+          <span class="select">
+            <select aria-label="Kategori" value={category} onchange={(e) => (e.currentTarget.value ? (chosen = e.currentTarget.value) : nameCategory(""))}>
+              {#each categories.value ?? [category] as k (k)}<option>{k}</option>{/each}
+              <option value="">Tambah kategori…</option>
+            </select>
+            <Icon name="down" size={16} />
+          </span>
+          <button class="primary" disabled={busy || activeSession.value === undefined} onclick={start}><Icon name="play" size={14} />Mulai belajar</button>
+        {:else}
+          <form class="new" onsubmit={addCategory}>
+            <input aria-label="Nama kategori baru" placeholder="Nama kategori" maxlength="24" required bind:value={newCategory} onkeydown={(e) => e.key === "Escape" && nameCategory()} />
+            <div class="pair">
+              <button class="primary" disabled={busy}>Tambah</button>
+              <button type="button" class="quiet" disabled={busy} onclick={() => nameCategory()}>Batal</button>
+            </div>
+          </form>
+        {/if}
+      </div>
+    {/if}
+    {#if error}<p class="alert" role="alert">{error}</p>{/if}
+  </div>
+
+  <div class="when">
+    {#if h && planned}
+      <p>Jam belajar:</p>
+      <dl class="hours numeric">
+        <div><dt>Mulai</dt><dd>{formatTime(startMinute(h.date))}</dd></div>
+        <div><dt>Selesai</dt><dd>{formatTime(startMinute(h.date) + planned)}</dd></div>
+      </dl>
+    {/if}
+    {#if activeSession.value}
+      <p class="big numeric" role="timer">{formatClock(seconds)}</p>
+    {:else if h}
+      <p class="big">{h.day}</p>
+    {/if}
+    {#if h}<p class="small">{formatDate(h.date, { day: "numeric", month: "long", year: "numeric" })}</p>{/if}
+  </div>
+  <div class="scene"><Scene /></div>
+</div>
+
+<style>
+  .session {
+    position: relative; display: flex; flex-direction: column; gap: 20px; min-height: 100%; padding-top: 32px; overflow: hidden;
+    background: linear-gradient(var(--night), var(--dusk)); color: var(--white); text-align: center;
+  }
+  .session ::selection { background: var(--lime); color: var(--ink); }
+  .session :focus-visible { outline-color: var(--lime); }
+  .stars { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--white); opacity: 0.7; pointer-events: none; }
+  .step, .when { position: relative; display: grid; gap: 14px; justify-items: center; padding: 0 24px; }
+  .step > div { display: grid; gap: 4px; }
+  .step > .controls { gap: 14px; justify-items: center; }
+  h2 { font-size: 17px; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
+  .small { color: #d5eaee; }
+  .alert { text-align: left; }
+  select {
+    appearance: none; width: auto; padding: 5px 34px 5px 16px; border-color: rgb(255 255 255 / 45%); border-radius: 999px; color: var(--white); background: none;
+  }
+  .select { position: relative; }
+  .select :global(svg) { position: absolute; right: 12px; top: 50%; translate: 0 -50%; pointer-events: none; }
+  select:hover { border-color: var(--white); }
+  option { color: var(--text); background: var(--bg); }
+  button.primary { display: inline-flex; align-items: center; gap: 10px; padding: 9px 26px; background: var(--white); color: var(--teal); box-shadow: 0 6px 16px rgb(2 40 60 / 28%); }
+  button.primary:hover:not(:disabled) { background: var(--lime); }
+  button.quiet { padding: 5px 10px; color: var(--white); }
+  button.quiet:hover:not(:disabled) { background: rgb(255 255 255 / 14%); color: var(--white); }
+  form { display: grid; gap: 12px; justify-items: center; }
+  .minutes { display: flex; align-items: center; gap: 8px; }
+  .minutes input { width: 84px; color: var(--text); }
+  .new input { width: 200px; border-color: transparent; border-radius: 999px; color: var(--text); text-align: center; }
+  .new .pair { gap: 6px; }
+  .pair { display: flex; flex-wrap: wrap; justify-content: center; }
+  .when { gap: 6px; margin-top: 4px; }
+  .hours { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin: 4px 0 14px; padding: 6px; border-radius: 14px; background: rgb(255 255 255 / 12%); text-align: left; }
+  .hours div { padding: 8px 8px 8px 18px; }
+  .hours div:first-child { background: var(--white); color: var(--ink); border-radius: 10px 0 0 10px; clip-path: var(--pointed); }
+  dt { font-size: 12px; }
+  dd { margin: 0; font-weight: 600; }
+  .big { font-size: 34px; font-weight: 500; line-height: 1.15; }
+  .scene { flex: 1 1 200px; min-height: 90px; max-height: 420px; margin-top: auto; }
+  @media (max-width: 940px) {
+    .session { flex-flow: row; align-items: center; gap: 0; min-height: 190px; padding: 0 185px 0 0; background: linear-gradient(100deg, var(--night), var(--dusk)); }
+    .step { flex: 1.3; padding: 14px 20px; }
+    .step > .controls { display: flex; align-items: center; gap: 10px; }
+    .controls .primary { padding: 9px 18px; white-space: nowrap; }
+    .when { flex: 1; padding: 0; margin: 0; }
+    .hours { margin: 0 0 6px; }
+    .emblem, .when > p:first-child:not(.big) { display: none; }
+    .big { font-size: 28px; }
+    .scene { position: absolute; inset: 0 0 0 auto; width: 190px; max-height: none; mask-image: linear-gradient(90deg, transparent, #000 45%); }
+  }
+</style>

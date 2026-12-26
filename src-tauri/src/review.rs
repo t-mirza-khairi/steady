@@ -80,7 +80,7 @@ pub fn read_date(root: &Path, t: NaiveDate) -> AppResult<Option<String>> {
 
 pub fn save(root: &Path, t: NaiveDate, i: &ReviewForm) -> AppResult<()> {
     let text = fill_template(&read(&root.join("minggu/template.md"))?, t, i)?;
-    create_new(&root.join(format!("minggu/{t}.md")), &text)
+    create_new(&root.join(format!("minggu/{t}.md")), text.as_bytes())
 }
 
 /// Did the last review of the previous week choose "minimum"?

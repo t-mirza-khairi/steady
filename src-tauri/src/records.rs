@@ -5,6 +5,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// Always available. The schedule in README.md is matched to these.
 pub const CATEGORIES: [&str; 5] = ["Matematika", "Laporan", "Teori lain", "Rust", "Video"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -31,7 +32,7 @@ pub struct ActiveSession {
     pub category: String,
 }
 
-fn read_csv<T: DeserializeOwned>(p: &Path, header: &[&str]) -> AppResult<Vec<T>> {
+pub fn read_csv<T: DeserializeOwned>(p: &Path, header: &[&str]) -> AppResult<Vec<T>> {
     let Some(text) = read_optional(p)? else { return Ok(vec![]) };
     let mut r = csv::Reader::from_reader(text.as_bytes());
     if r.headers().map_err(|e| format!("{}: {e}", file_name(p)))? != header {
@@ -43,7 +44,7 @@ fn read_csv<T: DeserializeOwned>(p: &Path, header: &[&str]) -> AppResult<Vec<T>>
         .collect()
 }
 
-fn write_csv<T: Serialize>(root: &Path, p: &Path, rows: &[T]) -> AppResult<()> {
+pub fn write_csv<T: Serialize>(root: &Path, p: &Path, rows: &[T]) -> AppResult<()> {
     let mut w = csv::Writer::from_writer(vec![]);
     for b in rows {
         w.serialize(b).map_err(|e| e.to_string())?;
@@ -52,9 +53,38 @@ fn write_csv<T: Serialize>(root: &Path, p: &Path, rows: &[T]) -> AppResult<()> {
     write(root, p, &text)
 }
 
+#[derive(Serialize, Deserialize)]
+struct NewCategory {
+    name: String,
+}
+
+fn added_categories(root: &Path) -> AppResult<Vec<NewCategory>> {
+    read_csv(&root.join("data/categories.csv"), &["name"])
+}
+
+/// The fixed categories, then the ones the user added.
+pub fn categories(root: &Path) -> AppResult<Vec<String>> {
+    let added = added_categories(root)?.into_iter().map(|c| c.name);
+    Ok(CATEGORIES.map(String::from).into_iter().chain(added).collect())
+}
+
+pub fn add_category(root: &Path, name: &str) -> AppResult<()> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.chars().count() > 24 {
+        return Err("Nama kategori harus 1 sampai 24 huruf.".into());
+    }
+    if categories(root)?.iter().any(|c| c.to_lowercase() == name.to_lowercase()) {
+        return Err(format!("Kategori \"{name}\" sudah ada."));
+    }
+    let mut added = added_categories(root)?;
+    added.push(NewCategory { name });
+    write_csv(root, &root.join("data/categories.csv"), &added)
+}
+
 pub fn all_sessions(root: &Path) -> AppResult<Vec<Session>> {
     let s: Vec<Session> = read_csv(&root.join("data/sessions.csv"), &["start", "end", "category", "minutes"])?;
-    match s.iter().position(|s| !CATEGORIES.contains(&s.category.as_str())) {
+    let known = categories(root)?;
+    match s.iter().position(|s| !known.contains(&s.category)) {
         Some(i) => Err(format!("sessions.csv baris {}: kategori \"{}\" tidak dikenal.", i + 2, s[i].category)),
         None => Ok(s),
     }
@@ -71,7 +101,7 @@ pub fn active_session(root: &Path) -> AppResult<Option<ActiveSession>> {
 }
 
 pub fn start(root: &Path, category: String, now: DateTime<Local>) -> AppResult<ActiveSession> {
-    if !CATEGORIES.contains(&category.as_str()) {
+    if !categories(root)?.contains(&category) {
         return Err(format!("Kategori \"{category}\" tidak dikenal."));
     }
     if active_session(root)?.is_some() {
@@ -79,7 +109,7 @@ pub fn start(root: &Path, category: String, now: DateTime<Local>) -> AppResult<A
     }
     all_sessions(root)?; // find a broken file now, not after 90 minutes of studying
     let b = ActiveSession { start: now.fixed_offset().trunc_subsecs(3), category };
-    crate::files::create_new(&timer_path(root), &serde_json::to_string(&b).unwrap())?;
+    crate::files::create_new(&timer_path(root), &serde_json::to_vec(&b).unwrap())?;
     Ok(b)
 }
 
@@ -108,12 +138,17 @@ pub fn monday(t: NaiveDate) -> NaiveDate {
     t - Days::new(t.weekday().num_days_from_monday() as u64)
 }
 
-/// Minutes per category for a Monday-Sunday week. A session counts on its start date.
+/// Minutes per category for a Monday-Sunday week.
 pub fn weekly_minutes(sessions: &[Session], monday: NaiveDate) -> BTreeMap<String, u32> {
+    minutes_by_category(sessions, monday, 7)
+}
+
+/// Minutes per category for `days` days from `first`. A session counts on its start date.
+pub fn minutes_by_category(sessions: &[Session], first: NaiveDate, days: u64) -> BTreeMap<String, u32> {
     let mut h = BTreeMap::new();
     for s in sessions {
         let t = s.start.date_naive();
-        if t >= monday && t < monday + Days::new(7) {
+        if t >= first && t < first + Days::new(days) {
             *h.entry(s.category.clone()).or_default() += s.minutes;
         }
     }
