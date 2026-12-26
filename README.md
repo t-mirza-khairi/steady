@@ -1,12 +1,22 @@
-# Pelacak Belajar
+# Steady
 
 Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap berupa file di folder itu.
 
 ## Perintah
 
-- `npm run app`: build aplikasi dan memindahkannya ke folder ini sebagai `Pelacak Belajar.app`
+- `npm run app`: build aplikasi dan memindahkannya ke folder ini sebagai `Steady.app`
 - `npm test`: tes inti data, memakai salinan di `src-tauri/sample-data/`
-- Mencoba dengan salinan data: `open --env STUDY_DIR=/folder/salinan "Pelacak Belajar.app"`
+- Mencoba dengan salinan data: `open --env STUDY_DIR=/folder/salinan "Steady.app"`
+
+## Server MCP
+
+Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
+
+```bash
+claude mcp add --scope user pelacak-belajar -- "$HOME/Kuliah/app/Steady.app/Contents/MacOS/pelacak-belajar" --mcp
+```
+
+Untuk mencoba dengan salinan data, tambahkan `--env STUDY_DIR=/folder/salinan` sebelum `--`. Data yang dibaca lewat MCP dikirim ke model yang memakainya.
 
 ## File data
 

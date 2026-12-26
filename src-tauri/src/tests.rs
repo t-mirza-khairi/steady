@@ -1,6 +1,7 @@
 //! Every test uses a copy of the data in a temporary folder, never ~/Kuliah.
-use crate::{records::*, review, commands, plan, assignments};
+use crate::{records::*, review, commands, mcp, plan, assignments};
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
+use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -218,6 +219,7 @@ fn scores_are_validated_and_saved() {
     let d = copy_data();
     let s = |correct| Score { date: date("2026-12-29"), kind: "quiz".into(), topic: "Sinyal, bab 1".into(), correct, total: 10 };
     assert!(add_scores(&d, vec![s(11)]).is_err());
+    assert!(add_scores(&d, vec![Score { kind: "kuis".into(), ..s(7) }]).is_err());
     add_scores(&d, vec![s(7)]).unwrap();
     add_scores(&d, vec![s(8)]).unwrap();
     let all = all_scores(&d).unwrap();
@@ -238,4 +240,38 @@ fn counts_commits() {
     assert_eq!(commands::count_commits(&d.join("rust"), since).unwrap(), 0);
     git(&["commit", "--allow-empty", "-m", "a"]);
     assert_eq!(commands::count_commits(&d.join("rust"), since).unwrap(), 1);
+}
+
+#[test]
+fn mcp_answers_and_reports_errors() {
+    let d = copy_data();
+    // Only this test goes through commands::root(), so no other test sees the variable.
+    std::env::set_var("STUDY_DIR", &*d);
+    let call = |name: &str, arguments: Value| {
+        let message = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": arguments } });
+        let r = mcp::handle(&message.to_string()).unwrap()["result"].take();
+        (r["isError"].as_bool().unwrap(), r["content"][0]["text"].as_str().unwrap().to_string())
+    };
+    let new = json!({ "course": "Sinyal", "name": "Laporan 1", "real_deadline": "2027-02-10", "first_step": "Buka modul" });
+    assert_eq!(call("add_assignment", new), (false, "Berhasil.".into()));
+    assert!(call("add_assignment", json!({ "course": "Sinyal" })).0);
+    assert!(call("discard_session", json!({})).0);
+    assert!(call("unknown", Value::Null).0);
+
+    let t: Value = serde_json::from_str(&call("list_assignments", json!({})).1).unwrap();
+    assert_eq!(t[0]["personal_deadline"], "2027-02-08");
+    assert!(call("mark_assignment", json!({ "index": 0, "line": "lama", "done": true })).0);
+    assert!(!call("mark_assignment", json!({ "index": 0, "line": t[0]["line"], "done": true })).0);
+    assert!(assignments::list(&d).unwrap()[0].done);
+
+    // Every listed tool must be wired up in `call`.
+    let list = mcp::handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
+    for tool in list["result"]["tools"].as_array().unwrap() {
+        let (_, text) = call(tool["name"].as_str().unwrap(), Value::Null);
+        assert!(!text.contains("tidak dikenal"), "{text}");
+    }
+
+    assert!(mcp::handle(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
+    assert_eq!(mcp::handle("rusak").unwrap()["error"]["code"], -32700);
+    assert_eq!(mcp::handle(r#"{"jsonrpc":"2.0","id":3,"method":"server/discover"}"#).unwrap()["error"]["code"], -32601);
 }

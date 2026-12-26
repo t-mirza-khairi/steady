@@ -18,7 +18,7 @@ pub struct Session {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Score {
     pub date: NaiveDate,
-    /// "diagnostic 1", "diagnostic 2", or "quiz"
+    /// One of SCORE_KINDS.
     pub kind: String,
     pub topic: String,
     pub correct: u32,
@@ -120,6 +120,7 @@ pub fn weekly_minutes(sessions: &[Session], monday: NaiveDate) -> BTreeMap<Strin
     h
 }
 
+pub const SCORE_KINDS: [&str; 3] = ["diagnostic 1", "diagnostic 2", "quiz"];
 const SCORE_HEADER: [&str; 5] = ["date", "kind", "topic", "correct", "total"];
 
 pub fn all_scores(root: &Path) -> AppResult<Vec<Score>> {
@@ -131,6 +132,9 @@ pub fn add_scores(root: &Path, new: Vec<Score>) -> AppResult<()> {
         return Err("Belum ada skor yang diisi.".into());
     }
     for s in &new {
+        if !SCORE_KINDS.contains(&s.kind.as_str()) {
+            return Err(format!("Jenis skor \"{}\" tidak dikenal.", s.kind));
+        }
         if s.topic.trim().is_empty() || s.total == 0 || s.correct > s.total {
             return Err(format!("Skor \"{}\" tidak valid: {}/{}.", s.topic, s.correct, s.total));
         }

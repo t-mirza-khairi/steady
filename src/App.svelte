@@ -30,7 +30,7 @@
         <path d="M16 3 2.5 9 16 15l13.5-6z" fill="var(--accent-fill)" /><path d="M7.5 13v6l8.5 4 8.5-4v-6L16 17z" fill="var(--accent-fill-end)" /><path d="M28 10v8" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" />
         <path d="m6 20.5-3.5 2L16 29l13.5-6.5-3.5-2L16 25.200z" fill="#35ab98" />
       </svg>
-      Pelacak Belajar
+      Steady
     </p>
     {#each Object.entries(PAGES) as [p, icon] (p)}
       <button class="quiet" aria-current={page === p ? "page" : undefined} onclick={() => (page = p as keyof typeof PAGES)}><Icon name={icon} />{p}</button>

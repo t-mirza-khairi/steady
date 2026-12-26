@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "svelte-check --fail-on-warnings && vite build",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "app": "tauri build --bundles app && rm -rf \"Pelacak Belajar.app\" && mv \"src-tauri/target/release/bundle/macos/Pelacak Belajar.app\" ."
+    "app": "tauri build --bundles app && rm -rf \"Steady.app\" && mv \"src-tauri/target/release/bundle/macos/Steady.app\" ."
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0"

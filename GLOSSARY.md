@@ -1,4 +1,4 @@
-# Pelacak Belajar
+# Steady
 
 Istilah untuk mencatat belajar mingguan, tugas, dan evaluasi di folder Kuliah.
 

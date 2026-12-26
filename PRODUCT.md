@@ -16,7 +16,7 @@ The planned study times are Monday to Saturday 19.00-21.30 and Sunday 09.00-13.0
 
 ## Product Purpose
 
-Pelacak Belajar is the desktop app for the study framework in `~/Kuliah`. It shows today's focus and first step, times study sessions, tracks assignments, compares progress with targets, and records the weekly evaluation.
+Steady is the desktop app for the study framework in `~/Kuliah`. It shows today's focus and first step, times study sessions, tracks assignments, compares progress with targets, and records the weekly evaluation.
 
 The framework's semester goals are a GPA of at least 3.3, portfolio work every week, and being able to give a 10-minute presentation without reading and answer 3 questions by the end of the semester.
 
@@ -38,7 +38,7 @@ The app works directly on the owner's own study plan. The Markdown and CSV files
 ## Capabilities and Constraints
 
 - **Plain files stay the data store.** Everything remains readable Markdown, CSV or JSON in `~/Kuliah`, editable without the app. Files are backed up to `data/backups/` before each change.
-- **Offline, no account.** No server, sign-in or paid API.
+- **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it.
 - **English code.** Code, comments, file names and folder names are in English. Names that mirror the owner's `~/Kuliah` files, such as `tugas.md` and `minggu/`, stay as they are.
 - **Indonesian interface.** Use the terms in `GLOSSARY.md`, and respect its "Avoid" entries.
 - Categories are fixed: Matematika, Laporan, Teori lain, Rust, Video.
@@ -49,7 +49,7 @@ The app works directly on the owner's own study plan. The Markdown and CSV files
 
 ## Brand Commitments
 
-- Name: Pelacak Belajar.
+- Name: Steady (formerly Pelacak Belajar). The binary, bundle identifier and MCP server keep the old id `pelacak-belajar`, so tool names in instructions and scheduled tasks still work.
 - Interface language: Indonesian.
 
 ## Evidence on Hand

@@ -1,5 +1,5 @@
 ---
-name: Pelacak Belajar
+name: Steady
 description: A bright, friendly desktop study tracker with a blue accent, color-coded categories and system type
 colors:
   bg: "#f8fafc"
@@ -161,7 +161,7 @@ components:
     padding: "10px 14px"
 ---
 
-# Design System: Pelacak Belajar
+# Design System: Steady
 
 ## Overview
 
@@ -169,7 +169,7 @@ components:
 
 White cards on a page washed with faint sun, sea and sky colors. One card leads: today's first step, with an illustration and a full-width blue button. The owner supplied a reference picture for this look on 26 December 2026; it replaces the earlier flat, neutral design.
 
-The picture's search box, bell, profile and settings were left out at the owner's request, because the app has no such functions. The name stays Pelacak Belajar.
+The picture's search box, bell, profile and settings were left out at the owner's request, because the app has no such functions. The app was renamed from Pelacak Belajar to Steady on 26 December 2026.
 
 **Key Characteristics:**
 - White cards on a soft color wash

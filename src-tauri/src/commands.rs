@@ -1,4 +1,4 @@
-//! Commands called by the frontend.
+//! Commands called by the frontend and the MCP server.
 use crate::files::{file_name, AppResult};
 use crate::{records, review, plan, assignments};
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone};
@@ -17,52 +17,52 @@ fn local_today() -> NaiveDate {
 }
 
 #[tauri::command]
-fn today() -> AppResult<plan::Today> {
+pub fn today() -> AppResult<plan::Today> {
     plan::today(&root(), local_today())
 }
 
 #[tauri::command]
-fn list_assignments() -> AppResult<Vec<assignments::Assignment>> {
+pub fn list_assignments() -> AppResult<Vec<assignments::Assignment>> {
     assignments::list(&root())
 }
 
 #[tauri::command]
-fn add_assignment(form: assignments::AssignmentForm) -> AppResult<()> {
+pub fn add_assignment(form: assignments::AssignmentForm) -> AppResult<()> {
     assignments::add(&root(), form)
 }
 
 #[tauri::command]
-fn update_assignment(index: usize, line: String, form: assignments::AssignmentForm) -> AppResult<()> {
+pub fn update_assignment(index: usize, line: String, form: assignments::AssignmentForm) -> AppResult<()> {
     assignments::update(&root(), index, &line, form)
 }
 
 #[tauri::command]
-fn mark_assignment(index: usize, line: String, done: bool) -> AppResult<()> {
+pub fn mark_assignment(index: usize, line: String, done: bool) -> AppResult<()> {
     assignments::mark(&root(), index, &line, done, local_today())
 }
 
 #[tauri::command]
-fn active_session() -> AppResult<Option<records::ActiveSession>> {
+pub fn active_session() -> AppResult<Option<records::ActiveSession>> {
     records::active_session(&root())
 }
 
 #[tauri::command]
-fn start_session(category: String) -> AppResult<records::ActiveSession> {
+pub fn start_session(category: String) -> AppResult<records::ActiveSession> {
     records::start(&root(), category, Local::now())
 }
 
 #[tauri::command]
-fn save_session(end: DateTime<Local>, minutes: u32) -> AppResult<()> {
+pub fn save_session(end: DateTime<Local>, minutes: u32) -> AppResult<()> {
     records::save_session(&root(), end, minutes)
 }
 
 #[tauri::command]
-fn discard_session() -> AppResult<()> {
+pub fn discard_session() -> AppResult<()> {
     records::discard(&root())
 }
 
 #[derive(Serialize)]
-struct Week {
+pub struct Week {
     monday: NaiveDate,
     minutes: BTreeMap<String, u32>,
     target: BTreeMap<String, u32>,
@@ -70,7 +70,7 @@ struct Week {
 
 /// The last eight weeks, no earlier than the week the prep plan starts.
 #[tauri::command]
-fn hours_progress() -> AppResult<Vec<Week>> {
+pub fn hours_progress() -> AppResult<Vec<Week>> {
     let root = root();
     let sessions = records::all_sessions(&root)?;
     let this_week = records::monday(local_today());
@@ -90,12 +90,12 @@ fn hours_progress() -> AppResult<Vec<Week>> {
 }
 
 #[tauri::command]
-fn on_time_progress() -> AppResult<assignments::OnTime> {
+pub fn on_time_progress() -> AppResult<assignments::OnTime> {
     Ok(assignments::on_time_stats(&assignments::list(&root())?, local_today()))
 }
 
 #[derive(Serialize)]
-struct WeeklyOutput {
+pub struct WeeklyOutput {
     video: usize,
     commit: usize,
 }
@@ -148,34 +148,34 @@ pub fn count_commits(p: &Path, since: DateTime<Local>) -> AppResult<usize> {
 }
 
 #[tauri::command]
-fn output_progress() -> AppResult<WeeklyOutput> {
+pub fn output_progress() -> AppResult<WeeklyOutput> {
     let monday = records::monday(local_today()).and_hms_opt(0, 0, 0).unwrap();
     let since = Local.from_local_datetime(&monday).earliest().ok_or("Awal minggu tidak valid.")?;
     Ok(WeeklyOutput { video: count_videos(&root().join("video"), since)?, commit: count_commits(&root().join("rust"), since)? })
 }
 
 #[tauri::command]
-fn list_scores() -> AppResult<Vec<records::Score>> {
+pub fn list_scores() -> AppResult<Vec<records::Score>> {
     records::all_scores(&root())
 }
 
 #[tauri::command]
-fn diagnostic_topics() -> AppResult<Vec<plan::Topic>> {
+pub fn diagnostic_topics() -> AppResult<Vec<plan::Topic>> {
     plan::diagnostic_topics(&root())
 }
 
 #[tauri::command]
-fn add_scores(scores: Vec<records::Score>) -> AppResult<()> {
+pub fn add_scores(scores: Vec<records::Score>) -> AppResult<()> {
     records::add_scores(&root(), scores)
 }
 
 #[tauri::command]
-fn todays_review() -> AppResult<Option<String>> {
+pub fn todays_review() -> AppResult<Option<String>> {
     review::read_date(&root(), local_today())
 }
 
 #[tauri::command]
-fn save_review(form: review::ReviewForm) -> AppResult<()> {
+pub fn save_review(form: review::ReviewForm) -> AppResult<()> {
     review::save(&root(), local_today(), &form)
 }
 
