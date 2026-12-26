@@ -1,12 +1,12 @@
-mod berkas;
-mod catatan;
-mod evaluasi;
-mod perintah;
-mod rencana;
-mod tugas;
+mod files;
+mod records;
+mod review;
+mod commands;
+mod plan;
+mod assignments;
 #[cfg(test)]
-mod uji;
+mod tests;
 
 fn main() {
-    perintah::jalankan();
+    commands::run();
 }

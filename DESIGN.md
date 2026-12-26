@@ -2,26 +2,26 @@
 name: Pelacak Belajar
 description: A quiet, flat desktop study tracker with one accent and system type
 colors:
-  aksen: "#1f4e8c"
-  aksen-gelap: "#7fb0ee"
-  aksen-tipis: "#e3ecf8"
-  aksen-tipis-gelap: "#22324a"
-  di-aksen: "#ffffff"
-  di-aksen-gelap: "#0d1a2b"
-  latar: "#f5f5f5"
-  latar-gelap: "#181818"
-  kartu: "#ffffff"
-  kartu-gelap: "#222222"
-  garis: "#dddddd"
-  garis-gelap: "#393939"
-  teks: "#1f1f1f"
-  teks-gelap: "#ebebeb"
-  redup: "#5f5f5f"
-  redup-gelap: "#a9a9a9"
-  bahaya: "#a8321f"
-  bahaya-gelap: "#ff9b87"
-  bahaya-tipis: "#fbeae6"
-  bahaya-tipis-gelap: "#41241e"
+  accent: "#1f4e8c"
+  accent-dark: "#7fb0ee"
+  accent-soft: "#e3ecf8"
+  accent-soft-dark: "#22324a"
+  on-accent: "#ffffff"
+  on-accent-dark: "#0d1a2b"
+  bg: "#f5f5f5"
+  bg-dark: "#181818"
+  surface: "#ffffff"
+  surface-dark: "#222222"
+  border: "#dddddd"
+  border-dark: "#393939"
+  text: "#1f1f1f"
+  text-dark: "#ebebeb"
+  muted: "#5f5f5f"
+  muted-dark: "#a9a9a9"
+  danger: "#a8321f"
+  danger-dark: "#ff9b87"
+  danger-soft: "#fbeae6"
+  danger-soft-dark: "#41241e"
 typography:
   display:
     fontFamily: "-apple-system, system-ui, sans-serif"
@@ -72,50 +72,50 @@ spacing:
   card: "20px"
 components:
   button-primary:
-    backgroundColor: "{colors.aksen}"
-    textColor: "{colors.di-aksen}"
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.control}"
     padding: "7px 14px"
   button-primary-large:
-    backgroundColor: "{colors.aksen}"
-    textColor: "{colors.di-aksen}"
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.control}"
     padding: "14px"
   button-default:
-    backgroundColor: "{colors.kartu}"
-    textColor: "{colors.teks}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
     rounded: "{rounded.control}"
     padding: "7px 14px"
   button-quiet:
-    textColor: "{colors.redup}"
+    textColor: "{colors.muted}"
     rounded: "{rounded.control}"
     padding: "7px 14px"
   nav-item-active:
-    backgroundColor: "{colors.aksen-tipis}"
-    textColor: "{colors.teks}"
+    backgroundColor: "{colors.accent-soft}"
+    textColor: "{colors.text}"
     rounded: "{rounded.control}"
     padding: "7px 14px"
   chip:
-    textColor: "{colors.teks}"
+    textColor: "{colors.text}"
     rounded: "{rounded.control}"
     padding: "6px 12px"
   chip-selected:
-    backgroundColor: "{colors.aksen-tipis}"
-    textColor: "{colors.teks}"
+    backgroundColor: "{colors.accent-soft}"
+    textColor: "{colors.text}"
     rounded: "{rounded.control}"
     padding: "6px 12px"
   card:
-    backgroundColor: "{colors.kartu}"
+    backgroundColor: "{colors.surface}"
     rounded: "{rounded.card}"
     padding: "20px"
   input:
-    backgroundColor: "{colors.latar}"
-    textColor: "{colors.teks}"
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.text}"
     rounded: "{rounded.control}"
     padding: "7px 10px"
   alert:
-    backgroundColor: "{colors.bahaya-tipis}"
-    textColor: "{colors.bahaya}"
+    backgroundColor: "{colors.danger-soft}"
+    textColor: "{colors.danger}"
     rounded: "{rounded.control}"
     padding: "10px 14px"
 ---
@@ -141,23 +141,23 @@ The accent is deep blue, chosen by the owner on 26 December 2026 to replace an e
 
 ## Colors
 
-True neutral surfaces with one deep blue accent and one warning red. Frontmatter names match the CSS custom properties in `src/gaya.css`; the `-gelap` entries are the dark values of the same property, set with `light-dark()`.
+True neutral surfaces with one deep blue accent and one warning red. Frontmatter names match the CSS custom properties in `src/styles.css`; the `-dark` entries are the dark values of the same property, set with `light-dark()`.
 
 ### Primary
-- **Desk Blue** (`aksen`, #1f4e8c light / #7fb0ee dark): main buttons, selected category borders, focus outlines, checkboxes and radios, progress and trend bars, hovered button borders, and the running-session border in the sidebar.
-- **Blue Wash** (`aksen-tipis`, #e3ecf8 / #22324a): background of the current page and selected category.
-- **On-Accent** (`di-aksen`, #ffffff / #0d1a2b): text on main buttons.
+- **Desk Blue** (`accent`, #1f4e8c light / #7fb0ee dark): main buttons, selected category borders, focus outlines, checkboxes and radios, progress and trend bars, hovered button borders, and the running-session border in the sidebar.
+- **Blue Wash** (`accent-soft`, #e3ecf8 / #22324a): background of the current page and selected category.
+- **On-Accent** (`on-accent`, #ffffff / #0d1a2b): text on main buttons.
 
 ### Tertiary
-- **Brick Warning** (`bahaya`, #a8321f / #ff9b87): deadlines due today or overdue, "Perlu diulang", and error text.
-- **Brick Wash** (`bahaya-tipis`, #fbeae6 / #41241e): background of error messages.
+- **Brick Warning** (`danger`, #a8321f / #ff9b87): deadlines due today or overdue, "Perlu diulang", and error text.
+- **Brick Wash** (`danger-soft`, #fbeae6 / #41241e): background of error messages.
 
 ### Neutral
-- **Desk Surface** (`latar`, #f5f5f5 / #181818): page background and the inside of input fields.
-- **Paper** (`kartu`, #ffffff / #222222): cards and default buttons.
-- **Pencil Rule** (`garis`, #dddddd / #393939): borders, table rules, the sidebar divider and empty progress tracks.
-- **Ink** (`teks`, #1f1f1f / #ebebeb): main text and the target line in the trend chart.
-- **Faded Ink** (`redup`, #5f5f5f / #a9a9a9): dates, labels, units, completed assignments and quiet buttons.
+- **Desk Surface** (`bg`, #f5f5f5 / #181818): page background and the inside of input fields.
+- **Paper** (`surface`, #ffffff / #222222): cards and default buttons.
+- **Pencil Rule** (`border`, #dddddd / #393939): borders, table rules, the sidebar divider and empty progress tracks.
+- **Ink** (`text`, #1f1f1f / #ebebeb): main text and the target line in the trend chart.
+- **Faded Ink** (`muted`, #5f5f5f / #a9a9a9): dates, labels, units, completed assignments and quiet buttons.
 
 The neutrals have no tint: red, green and blue are equal in every value.
 
@@ -256,7 +256,7 @@ Category progress is a 10px track in Pencil Rule with an accent fill, and the va
 ## Do's and Don'ts
 
 ### Do:
-- **Do** use the color properties in `src/gaya.css` instead of literal values, so each color is defined in one place.
+- **Do** use the color properties in `src/styles.css` instead of literal values, so each color is defined in one place.
 - **Do** give every new color a light and a dark value.
 - **Do** use tabular figures for times, scores and totals.
 - **Do** write the value beside a bar, as Progres does.

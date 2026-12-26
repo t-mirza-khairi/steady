@@ -1,10 +1,10 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-26T05:34:41+00:00",
+  "generatedAt": "2026-12-26T05:42:21+00:00",
   "title": "Design System: Pelacak Belajar",
   "extensions": {
     "colorMeta": {
-      "aksen": {
+      "accent": {
         "role": "primary",
         "displayName": "Desk Blue",
         "canonical": "#1f4e8c",
@@ -19,7 +19,7 @@
           "oklch(95% 0.029 257)"
         ]
       },
-      "aksen-gelap": {
+      "accent-dark": {
         "role": "primary",
         "displayName": "Desk Blue (dark)",
         "canonical": "#7fb0ee",
@@ -34,7 +34,7 @@
           "oklch(95% 0.026 255)"
         ]
       },
-      "aksen-tipis": {
+      "accent-soft": {
         "role": "primary",
         "displayName": "Blue Wash",
         "canonical": "#e3ecf8",
@@ -49,7 +49,7 @@
           "oklch(95% 0.005 256)"
         ]
       },
-      "aksen-tipis-gelap": {
+      "accent-soft-dark": {
         "role": "primary",
         "displayName": "Blue Wash (dark)",
         "canonical": "#22324a",
@@ -64,7 +64,7 @@
           "oklch(95% 0.012 258)"
         ]
       },
-      "di-aksen": {
+      "on-accent": {
         "role": "primary",
         "displayName": "On-Accent",
         "canonical": "#ffffff",
@@ -79,7 +79,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "di-aksen-gelap": {
+      "on-accent-dark": {
         "role": "primary",
         "displayName": "On-Accent (dark)",
         "canonical": "#0d1a2b",
@@ -94,7 +94,7 @@
           "oklch(95% 0.010 256)"
         ]
       },
-      "latar": {
+      "bg": {
         "role": "neutral",
         "displayName": "Desk Surface",
         "canonical": "#f5f5f5",
@@ -109,7 +109,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "latar-gelap": {
+      "bg-dark": {
         "role": "neutral",
         "displayName": "Desk Surface (dark)",
         "canonical": "#181818",
@@ -124,7 +124,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "kartu": {
+      "surface": {
         "role": "neutral",
         "displayName": "Paper",
         "canonical": "#ffffff",
@@ -139,7 +139,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "kartu-gelap": {
+      "surface-dark": {
         "role": "neutral",
         "displayName": "Paper (dark)",
         "canonical": "#222222",
@@ -154,7 +154,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "garis": {
+      "border": {
         "role": "neutral",
         "displayName": "Pencil Rule",
         "canonical": "#dddddd",
@@ -169,7 +169,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "garis-gelap": {
+      "border-dark": {
         "role": "neutral",
         "displayName": "Pencil Rule (dark)",
         "canonical": "#393939",
@@ -184,7 +184,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "teks": {
+      "text": {
         "role": "neutral",
         "displayName": "Ink",
         "canonical": "#1f1f1f",
@@ -199,7 +199,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "teks-gelap": {
+      "text-dark": {
         "role": "neutral",
         "displayName": "Ink (dark)",
         "canonical": "#ebebeb",
@@ -214,7 +214,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "redup": {
+      "muted": {
         "role": "neutral",
         "displayName": "Faded Ink",
         "canonical": "#5f5f5f",
@@ -229,7 +229,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "redup-gelap": {
+      "muted-dark": {
         "role": "neutral",
         "displayName": "Faded Ink (dark)",
         "canonical": "#a9a9a9",
@@ -244,7 +244,7 @@
           "oklch(95% 0.000 0)"
         ]
       },
-      "bahaya": {
+      "danger": {
         "role": "tertiary",
         "displayName": "Brick Warning",
         "canonical": "#a8321f",
@@ -259,7 +259,7 @@
           "oklch(95% 0.039 32)"
         ]
       },
-      "bahaya-gelap": {
+      "danger-dark": {
         "role": "tertiary",
         "displayName": "Brick Warning (dark)",
         "canonical": "#ff9b87",
@@ -274,7 +274,7 @@
           "oklch(95% 0.031 32)"
         ]
       },
-      "bahaya-tipis": {
+      "danger-soft": {
         "role": "tertiary",
         "displayName": "Brick Wash",
         "canonical": "#fbeae6",
@@ -289,7 +289,7 @@
           "oklch(95% 0.005 33)"
         ]
       },
-      "bahaya-tipis-gelap": {
+      "danger-soft-dark": {
         "role": "tertiary",
         "displayName": "Brick Wash (dark)",
         "canonical": "#41241e",
@@ -346,7 +346,7 @@
       "refersTo": "button-primary",
       "description": "The main action in a view.",
       "html": "<button class=\"ds-primary\">Simpan</button>",
-      "css": ".ds-primary{font:inherit;border:1px solid var(--garis);background:var(--kartu);color:var(--teks);border-radius:8px;padding:7px 14px;cursor:pointer;background:var(--aksen);border-color:var(--aksen);color:var(--di-aksen);font-weight:600}.ds-primary:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}.ds-primary:disabled{opacity:.5;cursor:default}"
+      "css": ".ds-primary{font:inherit;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 14px;cursor:pointer;background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}.ds-primary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.ds-primary:disabled{opacity:.5;cursor:default}"
     },
     {
       "name": "Default Button",
@@ -354,7 +354,7 @@
       "refersTo": "button-default",
       "description": "Secondary actions.",
       "html": "<button class=\"ds-default\">Batal</button>",
-      "css": ".ds-default{font:inherit;border:1px solid var(--garis);background:var(--kartu);color:var(--teks);border-radius:8px;padding:7px 14px;cursor:pointer}.ds-default:hover{border-color:var(--aksen)}.ds-default:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}"
+      "css": ".ds-default{font:inherit;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 14px;cursor:pointer}.ds-default:hover{border-color:var(--accent)}.ds-default:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
     },
     {
       "name": "Quiet Button",
@@ -362,7 +362,7 @@
       "refersTo": "button-quiet",
       "description": "Low-emphasis actions.",
       "html": "<button class=\"ds-quiet\">Ubah</button>",
-      "css": ".ds-quiet{font:inherit;border:1px solid var(--garis);background:var(--kartu);color:var(--teks);border-radius:8px;padding:7px 14px;cursor:pointer;border-color:transparent;background:none;color:var(--redup)}.ds-quiet:hover{border-color:var(--aksen)}.ds-quiet:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}"
+      "css": ".ds-quiet{font:inherit;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 14px;cursor:pointer;border-color:transparent;background:none;color:var(--muted)}.ds-quiet:hover{border-color:var(--accent)}.ds-quiet:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
     },
     {
       "name": "Navigation",
@@ -370,7 +370,7 @@
       "refersTo": "nav-item-active",
       "description": "Sidebar page list.",
       "html": "<nav class=\"ds-nav\" aria-label=\"Halaman\"><button aria-current=\"page\">Hari ini</button><button>Tugas</button></nav>",
-      "css": ".ds-nav{display:flex;flex-direction:column;gap:4px;width:156px}.ds-nav button{font:inherit;border:1px solid var(--garis);background:var(--kartu);color:var(--teks);border-radius:8px;padding:7px 14px;cursor:pointer;border-color:transparent;background:none;color:var(--redup);text-align:left}.ds-nav button:hover{border-color:var(--aksen)}.ds-nav button[aria-current]{background:var(--aksen-tipis);color:var(--teks);font-weight:600}.ds-nav button:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}"
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:4px;width:156px}.ds-nav button{font:inherit;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 14px;cursor:pointer;border-color:transparent;background:none;color:var(--muted);text-align:left}.ds-nav button:hover{border-color:var(--accent)}.ds-nav button[aria-current]{background:var(--accent-soft);color:var(--text);font-weight:600}.ds-nav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
     },
     {
       "name": "Category Chips",
@@ -378,7 +378,7 @@
       "refersTo": "chip-selected",
       "description": "Single choice of study category.",
       "html": "<div class=\"ds-chips\"><label><input type=\"radio\" name=\"ds-k\" checked>Matematika</label><label><input type=\"radio\" name=\"ds-k\">Rust</label></div>",
-      "css": ".ds-chips{display:flex;gap:10px;color:var(--teks)}.ds-chips label{position:relative;border:1px solid var(--garis);border-radius:8px;padding:6px 12px;cursor:pointer}.ds-chips label:has(:checked){border-color:var(--aksen);background:var(--aksen-tipis)}.ds-chips label:has(:focus-visible){outline:2px solid var(--aksen);outline-offset:2px}.ds-chips input{position:absolute;opacity:0;pointer-events:none}"
+      "css": ".ds-chips{display:flex;gap:10px;color:var(--text)}.ds-chips label{position:relative;border:1px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer}.ds-chips label:has(:checked){border-color:var(--accent);background:var(--accent-soft)}.ds-chips label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}.ds-chips input{position:absolute;opacity:0;pointer-events:none}"
     },
     {
       "name": "Card",
@@ -386,7 +386,7 @@
       "refersTo": "card",
       "description": "Container for one group of content.",
       "html": "<section class=\"ds-card\"><h2>Rencana hari ini</h2><p>Matematika</p></section>",
-      "css": ".ds-card{display:grid;gap:16px;background:var(--kartu);color:var(--teks);border:1px solid var(--garis);border-radius:12px;padding:20px}.ds-card h2{margin:0;font-size:17px}.ds-card p{margin:0}"
+      "css": ".ds-card{display:grid;gap:16px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:20px}.ds-card h2{margin:0;font-size:17px}.ds-card p{margin:0}"
     },
     {
       "name": "Text Field",
@@ -394,7 +394,7 @@
       "refersTo": "input",
       "description": "Labelled form field.",
       "html": "<label class=\"ds-field\"><span>Mata kuliah</span><input></label>",
-      "css": ".ds-field{display:grid;gap:4px}.ds-field span{font-size:13px;color:var(--redup)}.ds-field input{font:inherit;color:var(--teks);width:100%;box-sizing:border-box;border:1px solid var(--garis);border-radius:8px;padding:7px 10px;background:var(--latar)}.ds-field input:focus-visible{outline:2px solid var(--aksen);outline-offset:2px}"
+      "css": ".ds-field{display:grid;gap:4px}.ds-field span{font-size:13px;color:var(--muted)}.ds-field input{font:inherit;color:var(--text);width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;padding:7px 10px;background:var(--bg)}.ds-field input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
     },
     {
       "name": "Error Message",
@@ -402,15 +402,15 @@
       "refersTo": "alert",
       "description": "File or save errors.",
       "html": "<p class=\"ds-alert\" role=\"alert\">File tidak bisa dibaca.</p>",
-      "css": ".ds-alert{margin:0;background:var(--bahaya-tipis);color:var(--bahaya);border-radius:8px;padding:10px 14px;overflow-wrap:anywhere}"
+      "css": ".ds-alert{margin:0;background:var(--danger-soft);color:var(--danger);border-radius:8px;padding:10px 14px;overflow-wrap:anywhere}"
     },
     {
       "name": "Progress Bar",
       "kind": "custom",
-      "refersTo": "aksen",
+      "refersTo": "accent",
       "description": "Category time against target.",
       "html": "<div class=\"ds-bar\"><span>Rust</span><div class=\"ds-track\"><div></div></div><span>2 jam / 4 jam</span></div>",
-      "css": ".ds-bar{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;color:var(--teks);font-variant-numeric:tabular-nums}.ds-track{height:10px;border-radius:4px;background:var(--garis);overflow:hidden}.ds-track div{width:50%;height:100%;border-radius:4px;background:var(--aksen)}"
+      "css": ".ds-bar{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;color:var(--text);font-variant-numeric:tabular-nums}.ds-track{height:10px;border-radius:4px;background:var(--border);overflow:hidden}.ds-track div{width:50%;height:100%;border-radius:4px;background:var(--accent)}"
     },
     {
       "name": "Session Timer",
@@ -418,7 +418,7 @@
       "refersTo": "display",
       "description": "Running session readout.",
       "html": "<div class=\"ds-timer\"><p>Sedang belajar: Matematika</p><strong role=\"timer\">00:25:00</strong></div>",
-      "css": ".ds-timer{color:var(--teks)}.ds-timer p{margin:0;color:var(--redup)}.ds-timer strong{font-size:56px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}"
+      "css": ".ds-timer{color:var(--text)}.ds-timer p{margin:0;color:var(--muted)}.ds-timer strong{font-size:56px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}"
     }
   ],
   "narrative": {
@@ -449,7 +449,7 @@
       }
     ],
     "dos": [
-      "**Do** use the color properties in `src/gaya.css` instead of literal values, so each color is defined in one place.",
+      "**Do** use the color properties in `src/styles.css` instead of literal values, so each color is defined in one place.",
       "**Do** give every new color a light and a dark value.",
       "**Do** use tabular figures for times, scores and totals.",
       "**Do** write the value beside a bar, as Progres does.",

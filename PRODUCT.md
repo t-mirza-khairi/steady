@@ -37,8 +37,9 @@ The app works directly on the owner's own study plan. The Markdown and CSV files
 
 ## Capabilities and Constraints
 
-- **Plain files stay the data store.** Everything remains readable Markdown, CSV or JSON in `~/Kuliah`, editable without the app. Files are backed up to `data/cadangan/` before each change.
+- **Plain files stay the data store.** Everything remains readable Markdown, CSV or JSON in `~/Kuliah`, editable without the app. Files are backed up to `data/backups/` before each change.
 - **Offline, no account.** No server, sign-in or paid API.
+- **English code.** Code, comments, file names and folder names are in English. Names that mirror the owner's `~/Kuliah` files, such as `tugas.md` and `minggu/`, stay as they are.
 - **Indonesian interface.** Use the terms in `GLOSSARY.md`, and respect its "Avoid" entries.
 - Categories are fixed: Matematika, Laporan, Teori lain, Rust, Video.
 - A personal deadline is always two days before the real deadline (H-2). On-time is judged against it.
@@ -54,8 +55,8 @@ The app works directly on the owner's own study plan. The Markdown and CSV files
 ## Evidence on Hand
 
 - Real plan and schedule: `../README.md`, `../rencana-persiapan.md`.
-- Sample data used by tests: `src-tauri/contoh/`.
-- App icon source: `src-tauri/icons/sumber.svg`.
+- Sample data used by tests: `src-tauri/sample-data/`.
+- App icon source: `src-tauri/icons/source.svg`.
 - As of 26 December 2026, `../tugas.md` has no assignments and `../minggu/` has only the template. Never present invented study data as real.
 
 ## Product Principles

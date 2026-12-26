@@ -1,56 +1,56 @@
 <script lang="ts">
-  import { berjalan, hari, iso, jamDinding, muatSemua, waktu } from "./data.svelte";
-  import Evaluasi from "./Evaluasi.svelte";
-  import HariIni from "./HariIni.svelte";
-  import Progres from "./Progres.svelte";
-  import Tugas from "./Tugas.svelte";
+  import { activeSession, today, iso, formatClock, loadAll, clock } from "./data.svelte";
+  import Review from "./Review.svelte";
+  import Today from "./Today.svelte";
+  import Progress from "./Progress.svelte";
+  import Assignments from "./Assignments.svelte";
 
-  const HALAMAN = ["Hari ini", "Tugas", "Progres", "Evaluasi"] as const;
-  let halaman = $state<(typeof HALAMAN)[number]>("Hari ini");
+  const PAGES = ["Hari ini", "Tugas", "Progres", "Evaluasi"] as const;
+  let page = $state<(typeof PAGES)[number]>("Hari ini");
 
-  muatSemua();
+  loadAll();
   $effect(() => {
     const id = setInterval(() => {
-      const lama = iso(new Date(waktu.kini));
-      waktu.kini = Date.now();
-      if (iso(new Date(waktu.kini)) !== lama) muatSemua();
+      const previous = iso(new Date(clock.now));
+      clock.now = Date.now();
+      if (iso(new Date(clock.now)) !== previous) loadAll();
     }, 1000);
     return () => clearInterval(id);
   });
 </script>
 
-<!-- Baca ulang saat jendela aktif lagi, karena file bisa diubah dari luar. -->
-<svelte:window onfocus={muatSemua} />
+<!-- Reload when the window regains focus, because files can be edited outside the app. -->
+<svelte:window onfocus={loadAll} />
 
-<div class="rangka">
+<div class="shell">
   <nav aria-label="Halaman">
-    {#each HALAMAN as h (h)}
-      <button class="polos" aria-current={halaman === h ? "page" : undefined} onclick={() => (halaman = h)}>{h}</button>
+    {#each PAGES as p (p)}
+      <button class="quiet" aria-current={page === p ? "page" : undefined} onclick={() => (page = p)}>{p}</button>
     {/each}
-    {#if berjalan.nilai && halaman !== "Hari ini"}
-      <button class="sesi" onclick={() => (halaman = "Hari ini")}>
-        <span class="kecil">{berjalan.nilai.kategori}</span>
-        <strong class="angka">{jamDinding((waktu.kini - Date.parse(berjalan.nilai.mulai)) / 1000)}</strong>
+    {#if activeSession.value && page !== "Hari ini"}
+      <button class="session" onclick={() => (page = "Hari ini")}>
+        <span class="small">{activeSession.value.category}</span>
+        <strong class="numeric">{formatClock((clock.now - Date.parse(activeSession.value.start)) / 1000)}</strong>
       </button>
     {/if}
   </nav>
   <main>
-    <!-- Semua halaman tetap terpasang supaya isian yang belum disimpan tidak hilang saat pindah halaman. -->
-    <div hidden={halaman !== "Hari ini"}><HariIni bukaTugas={() => (halaman = "Tugas")} /></div>
-    <div hidden={halaman !== "Tugas"}><Tugas /></div>
-    <div hidden={halaman !== "Progres"}><Progres /></div>
-    <div hidden={halaman !== "Evaluasi"}>
-      {#key hari.nilai?.tanggal}<Evaluasi />{/key}
+    <!-- Every page stays mounted so unsaved input survives switching pages. -->
+    <div hidden={page !== "Hari ini"}><Today openAssignments={() => (page = "Tugas")} /></div>
+    <div hidden={page !== "Tugas"}><Assignments /></div>
+    <div hidden={page !== "Progres"}><Progress /></div>
+    <div hidden={page !== "Evaluasi"}>
+      {#key today.value?.date}<Review />{/key}
     </div>
   </main>
 </div>
 
 <style>
-  .rangka { display: grid; grid-template-columns: 180px 1fr; height: 100vh; }
-  nav { display: flex; flex-direction: column; gap: 4px; padding: 20px 12px; border-right: 1px solid var(--garis); }
+  .shell { display: grid; grid-template-columns: 180px 1fr; height: 100vh; }
+  nav { display: flex; flex-direction: column; gap: 4px; padding: 20px 12px; border-right: 1px solid var(--border); }
   nav button { text-align: left; }
-  nav button[aria-current] { background: var(--aksen-tipis); color: var(--teks); font-weight: 600; }
-  .sesi { margin-top: auto; display: grid; border-color: var(--aksen); }
+  nav button[aria-current] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+  .session { margin-top: auto; display: grid; border-color: var(--accent); }
   main { overflow-y: auto; padding: 28px 32px 48px; }
   main > div { max-width: 780px; margin: 0 auto; }
 </style>

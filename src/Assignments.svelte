@@ -1,0 +1,103 @@
+<script lang="ts">
+  import { daysLeft, daysLeftText, formatDate, assignments, runCommand, type Assignment } from "./data.svelte";
+
+  const empty = { course: "", name: "", real_deadline: "", first_step: "" };
+  let form = $state({ ...empty });
+  let editing = $state<Assignment>();
+  let open = $state(false);
+  let busy = $state(false);
+  let error = $state("");
+
+  const courses = $derived([...new Set((assignments.value ?? []).map((t) => t.course))]);
+
+  function openForm(t?: Assignment) {
+    editing = t;
+    form = t
+      ? { course: t.course, name: t.name, real_deadline: t.real_deadline, first_step: t.first_step }
+      : { ...empty };
+    error = "";
+    open = true;
+  }
+  async function send(command: string, args: Record<string, unknown>) {
+    busy = true;
+    error = await runCommand(command, args);
+    busy = false;
+    return !error;
+  }
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
+    const saved = editing
+      ? await send("update_assignment", { index: editing.index, line: editing.line, form })
+      : await send("add_assignment", { form });
+    if (saved) open = false;
+  }
+  async function mark(e: Event, t: Assignment) {
+    const checkbox = e.currentTarget as HTMLInputElement;
+    if (!(await send("mark_assignment", { index: t.index, line: t.line, done: checkbox.checked })))
+      checkbox.checked = t.done;
+  }
+</script>
+
+<div class="stack">
+  <div class="row between">
+    <h1>Tugas</h1>
+    {#if !open}<button class="primary" disabled={!!assignments.error} onclick={() => openForm()}>Tambah tugas</button>{/if}
+  </div>
+  {#if assignments.error}<p class="alert" role="alert">{assignments.error} File tidak diubah.</p>{/if}
+  {#if error}<p class="alert" role="alert">{error}</p>{/if}
+
+  {#if open}
+    <form class="card stack" onsubmit={save}>
+      <h2>{editing ? "Ubah tugas" : "Tugas baru"}</h2>
+      <div class="two-columns">
+        <label class="field"><span>Mata kuliah</span><input required list="courses" bind:value={form.course} /></label>
+        <label class="field"><span>Deadline asli</span><input type="date" required bind:value={form.real_deadline} /></label>
+      </div>
+      <datalist id="courses">{#each courses as m (m)}<option value={m}></option>{/each}</datalist>
+      <label class="field"><span>Tugas</span><input required bind:value={form.name} /></label>
+      <label class="field"><span>Langkah pertama (5 menit)</span><input bind:value={form.first_step} /></label>
+      <div class="row">
+        <button class="primary" disabled={busy}>Simpan</button>
+        <button type="button" onclick={() => (open = false)}>Batal</button>
+        <span class="small muted">Deadline pribadi otomatis 2 hari lebih awal.</span>
+      </div>
+    </form>
+  {/if}
+
+  {#if assignments.value}
+    <section class="card">
+      {#if assignments.value.length}
+        <table>
+          <thead><tr><th><span class="visually-hidden">Selesai</span></th><th>Tugas</th><th>Deadline pribadi</th><th>Deadline asli</th><th></th></tr></thead>
+          <tbody>
+            {#each assignments.value as t (t.index)}
+              <tr class={{ muted: t.done }}>
+                <td><input type="checkbox" aria-label={`Selesai: ${t.name}`} checked={t.done} disabled={busy} onchange={(e) => mark(e, t)} /></td>
+                <td>
+                  <strong>{t.name}</strong>
+                  <div class="small muted">{t.course}{t.first_step ? ` · ${t.first_step}` : ""}</div>
+                </td>
+                <td>
+                  {formatDate(t.personal_deadline)}
+                  <div class={["small", { danger: !t.done && daysLeft(t.personal_deadline) <= 0 }]}>
+                    {t.done ? (t.done_date ? `selesai ${formatDate(t.done_date)}` : "selesai") : daysLeftText(t.personal_deadline)}
+                  </div>
+                </td>
+                <td>{formatDate(t.real_deadline)}</td>
+                <td><button class="quiet" aria-label={`Ubah: ${t.name}`} onclick={() => openForm(t)}>Ubah</button></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {:else}
+        <p class="muted">Belum ada tugas. Tambahkan yang pertama dengan tombol di atas.</p>
+      {/if}
+    </section>
+  {/if}
+</div>
+
+<style>
+  td:first-child { width: 32px; padding-top: 11px; }
+  td:last-child { padding: 3px 0; text-align: right; }
+  .visually-hidden { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+</style>

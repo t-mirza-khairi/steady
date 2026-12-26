@@ -5,21 +5,25 @@ Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap berupa 
 ## Perintah
 
 - `npm run app`: build aplikasi dan memindahkannya ke folder ini sebagai `Pelacak Belajar.app`
-- `npm test`: tes inti data, memakai salinan di `src-tauri/contoh/`
-- Mencoba dengan salinan data: `open --env KULIAH_DIR=/folder/salinan "Pelacak Belajar.app"`
+- `npm test`: tes inti data, memakai salinan di `src-tauri/sample-data/`
+- Mencoba dengan salinan data: `open --env STUDY_DIR=/folder/salinan "Pelacak Belajar.app"`
 
 ## File data
 
 | File | Isi |
 |---|---|
 | `tugas.md` | Tabel tugas. Kolom "Tanggal selesai" ditambahkan di kanan saat pertama kali diubah. |
-| `data/sesi.csv` | `mulai,selesai,kategori,menit` |
-| `data/skor.csv` | `tanggal,jenis,topik,benar,total` |
-| `data/sesi-berjalan.json` | Ada hanya selama timer berjalan |
-| `data/cadangan/` | Salinan file sebelum setiap perubahan. Tidak dihapus otomatis. |
+| `data/sessions.csv` | `start,end,category,minutes` |
+| `data/scores.csv` | `date,kind,topic,correct,total` |
+| `data/active-session.json` | Ada hanya selama timer berjalan |
+| `data/backups/` | Salinan file sebelum setiap perubahan. Tidak dihapus otomatis. |
 | `minggu/YYYY-MM-DD.md` | Evaluasi |
 
-Memulihkan cadangan: salin file dari `data/cadangan/` ke tempat asalnya dan hapus akhiran tanggalnya.
+Memulihkan cadangan: salin file dari `data/backups/` ke tempat asalnya dan hapus akhiran tanggalnya.
+
+## Penamaan
+
+Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar tetap bahasa Indonesia. Nama yang mengikuti folder `~/Kuliah`, seperti `tugas.md` dan `minggu/`, tidak diubah. Padanan istilahnya ada di `GLOSSARY.md`.
 
 ## Asumsi
 
