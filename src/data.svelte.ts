@@ -68,6 +68,16 @@ export interface GymSet {
   weight_kg: number;
   reps: number;
 }
+export interface GymTarget {
+  exercise: string;
+  sets: number;
+  reps: number;
+  step_kg: number;
+}
+export interface GymProgram {
+  name: string;
+  exercises: (GymTarget & { next: { weight_kg: number; reached: boolean } | null })[];
+}
 
 /** One data source from Rust. If it cannot be read, its error is kept for display. */
 class Source<T> {
@@ -102,9 +112,12 @@ export const labs = new Source<Lab[]>("list_labs");
 export const dueLabs = new Source<{ folder: string; name: string; date: string }[]>("due_labs");
 export const english = new Source<{ name: string; days: string[] }[]>("english_days");
 export const gym = new Source<{ name: string; last: GymSet[]; best: GymSet }[]>("list_gym");
+export const gymPrograms = new Source<GymProgram[]>("list_gym_programs");
+export const gymWeek = new Source<{ days: string[]; target: number | null }>("gym_week");
+export const bodyWeights = new Source<{ date: string; weight_kg: number }[]>("list_body_weights");
 export const review = new Source<string | null>("todays_review");
 
-const sources = [today, assignments, categories, activeSession, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, english, gym, review];
+const sources = [today, assignments, categories, activeSession, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, english, gym, gymPrograms, gymWeek, bodyWeights, review];
 export const loadAll = () => Promise.all(sources.map((s) => s.load()));
 
 /** Runs a change, then reloads all data. Returns the error message, or "" on success. */
@@ -141,6 +154,10 @@ export const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export const formatDate = (s: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) =>
   parseDate(s).toLocaleDateString("id-ID", options);
+/** Leaves out the year when it is this year. */
+export const formatPastDate = (s: string) =>
+  formatDate(s, { day: "numeric", month: "short", year: s.slice(0, 4) === iso(new Date(clock.now)).slice(0, 4) ? undefined : "numeric" });
+export const formatKg = (n: number) => `${n.toLocaleString("id-ID")} kg`;
 export const daysLeft = (s: string) =>
   Math.round((parseDate(s).getTime() - parseDate(iso(new Date(clock.now))).getTime()) / 86_400_000);
 export const daysLeftText = (s: string) => {

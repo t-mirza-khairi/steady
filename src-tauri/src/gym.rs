@@ -1,12 +1,19 @@
-//! Gym sets (data/gym.csv), one row per set, with the latest and best result per exercise.
-use crate::files::AppResult;
-use crate::records::{read_csv, write_csv};
+//! Gym sets (data/gym.csv, one row per set) programs with a target per exercise (data/gym-programs.csv),
+//! the weekly target (data/gym-target.csv), and body weight (data/body-weight.csv).
+use crate::files::{write, AppResult};
+use crate::records::{monday, read_csv, write_csv};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 const FILE: &str = "data/gym.csv";
 const HEADER: [&str; 4] = ["date", "exercise", "weight_kg", "reps"];
+const PROGRAMS_FILE: &str = "data/gym-programs.csv";
+const PROGRAMS_HEADER: [&str; 5] = ["program", "exercise", "sets", "reps", "step_kg"];
+const TARGET_FILE: &str = "data/gym-target.csv";
+const TARGET_HEADER: [&str; 1] = ["days_per_week"];
+const BODY_FILE: &str = "data/body-weight.csv";
+const BODY_HEADER: [&str; 2] = ["date", "weight_kg"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Set {
@@ -36,6 +43,10 @@ pub struct Exercise {
     pub best: Set,
 }
 
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
@@ -61,7 +72,7 @@ pub fn list(root: &Path) -> AppResult<Vec<Exercise>> {
 }
 
 pub fn add(root: &Path, form: SetsForm, today: NaiveDate) -> AppResult<()> {
-    let mut exercise = form.exercise.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut exercise = one_line(&form.exercise);
     if exercise.is_empty() {
         return Err("Isi nama gerakan.".into());
     }
@@ -78,4 +89,186 @@ pub fn add(root: &Path, form: SetsForm, today: NaiveDate) -> AppResult<()> {
     let set = Set { date: form.date, exercise, weight_kg: form.weight_kg, reps: form.reps };
     all.extend(std::iter::repeat_n(set, form.sets as usize));
     write_csv(root, &root.join(FILE), &all)
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct ProgramRow {
+    program: String,
+    exercise: String,
+    sets: u32,
+    reps: u32,
+    step_kg: f64,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Target {
+    pub exercise: String,
+    pub sets: u32,
+    /// Repetitions to reach in every set.
+    pub reps: u32,
+    /// Added to the weight once the target is reached. 0 = never.
+    pub step_kg: f64,
+}
+
+#[derive(Deserialize)]
+pub struct ProgramForm {
+    /// The program to replace, or `None` for a new one.
+    pub old_name: Option<String>,
+    pub name: String,
+    pub exercises: Vec<Target>,
+}
+
+#[derive(Serialize)]
+pub struct NextWeight {
+    pub weight_kg: f64,
+    /// Whether the last workout reached the target.
+    pub reached: bool,
+}
+
+#[derive(Serialize)]
+pub struct PlannedExercise {
+    #[serde(flatten)]
+    pub target: Target,
+    /// `None` when the exercise was never done.
+    pub next: Option<NextWeight>,
+}
+
+#[derive(Serialize)]
+pub struct Program {
+    pub name: String,
+    pub exercises: Vec<PlannedExercise>,
+}
+
+/// One step above the heaviest weight that reached the target, or else the heaviest weight again.
+fn next_weight(last: &[Set], target: &Target) -> Option<NextWeight> {
+    let reached = |w: &f64| last.iter().filter(|s| s.weight_kg == *w && s.reps >= target.reps).count() >= target.sets as usize;
+    let weights = || last.iter().map(|s| s.weight_kg);
+    match weights().filter(reached).max_by(f64::total_cmp) {
+        // Rounded, so 40.1 + 1.2 is not shown as 41.300000000000004.
+        Some(w) => Some(NextWeight { weight_kg: ((w + target.step_kg) * 1000.0).round() / 1000.0, reached: true }),
+        None => weights().max_by(f64::total_cmp).map(|weight_kg| NextWeight { weight_kg, reached: false }),
+    }
+}
+
+fn program_rows(root: &Path) -> AppResult<Vec<ProgramRow>> {
+    read_csv(&root.join(PROGRAMS_FILE), &PROGRAMS_HEADER)
+}
+
+/// In file order.
+pub fn programs(root: &Path) -> AppResult<Vec<Program>> {
+    let done = list(root)?;
+    let mut programs: Vec<Program> = vec![];
+    for r in program_rows(root)? {
+        let target = Target { exercise: r.exercise, sets: r.sets, reps: r.reps, step_kg: r.step_kg };
+        let next = done.iter().find(|e| same_name(&e.name, &target.exercise)).and_then(|e| next_weight(&e.last, &target));
+        let planned = PlannedExercise { target, next };
+        match programs.iter_mut().find(|p| same_name(&p.name, &r.program)) {
+            Some(p) => p.exercises.push(planned),
+            None => programs.push(Program { name: r.program, exercises: vec![planned] }),
+        }
+    }
+    Ok(programs)
+}
+
+pub fn save_program(root: &Path, form: ProgramForm) -> AppResult<()> {
+    let name = one_line(&form.name);
+    if name.is_empty() || form.exercises.is_empty() {
+        return Err("Isi nama program dan paling sedikit satu gerakan.".into());
+    }
+    let mut new: Vec<ProgramRow> = vec![];
+    for t in form.exercises {
+        let exercise = one_line(&t.exercise);
+        if exercise.is_empty() {
+            return Err("Isi nama gerakan.".into());
+        }
+        if new.iter().any(|r| same_name(&r.exercise, &exercise)) {
+            return Err(format!("Gerakan \"{exercise}\" ada dua kali di program ini."));
+        }
+        if !(1..=20).contains(&t.sets) || !(1..=1000).contains(&t.reps) || !(0.0..=100.0).contains(&t.step_kg) {
+            return Err(format!("{exercise}: set harus 1 sampai 20, repetisi 1 sampai 1000, dan kenaikan 0 sampai 100 kg."));
+        }
+        new.push(ProgramRow { program: name.clone(), exercise, sets: t.sets, reps: t.reps, step_kg: t.step_kg });
+    }
+    let mut rows = program_rows(root)?;
+    let mut position = rows.len();
+    if let Some(old) = &form.old_name {
+        position = rows.iter().position(|r| same_name(&r.program, old)).ok_or(format!("Program \"{old}\" tidak ditemukan."))?;
+        rows.retain(|r| !same_name(&r.program, old));
+    }
+    if rows.iter().any(|r| same_name(&r.program, &name)) {
+        return Err(format!("Program \"{name}\" sudah ada."));
+    }
+    rows.splice(position..position, new);
+    write_csv(root, &root.join(PROGRAMS_FILE), &rows)
+}
+
+pub fn delete_program(root: &Path, name: &str) -> AppResult<()> {
+    let mut rows = program_rows(root)?;
+    let before = rows.len();
+    rows.retain(|r| !same_name(&r.program, name));
+    if rows.len() == before {
+        return Err(format!("Program \"{name}\" tidak ditemukan."));
+    }
+    let path = root.join(PROGRAMS_FILE);
+    if rows.is_empty() {
+        // Without rows the CSV writer would leave out the header.
+        return write(root, &path, &(PROGRAMS_HEADER.join(",") + "\n"));
+    }
+    write_csv(root, &path, &rows)
+}
+
+#[derive(Serialize, Deserialize)]
+struct DaysTarget {
+    days_per_week: u32,
+}
+
+#[derive(Serialize)]
+pub struct TrainingWeek {
+    /// Days since Monday with at least one set, oldest first.
+    pub days: Vec<NaiveDate>,
+    pub target: Option<u32>,
+}
+
+pub fn week(root: &Path, today: NaiveDate) -> AppResult<TrainingWeek> {
+    let sets: Vec<Set> = read_csv(&root.join(FILE), &HEADER)?;
+    let mut days: Vec<NaiveDate> = sets.iter().map(|s| s.date).filter(|d| (monday(today)..=today).contains(d)).collect();
+    days.sort();
+    days.dedup();
+    let target: Vec<DaysTarget> = read_csv(&root.join(TARGET_FILE), &TARGET_HEADER)?;
+    Ok(TrainingWeek { days, target: target.first().map(|t| t.days_per_week) })
+}
+
+pub fn set_days_target(root: &Path, days_per_week: u32) -> AppResult<()> {
+    if !(1..=7).contains(&days_per_week) {
+        return Err("Target harus 1 sampai 7 hari per minggu.".into());
+    }
+    write_csv(root, &root.join(TARGET_FILE), &[DaysTarget { days_per_week }])
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct BodyWeight {
+    pub date: NaiveDate,
+    pub weight_kg: f64,
+}
+
+/// Newest first.
+pub fn body_weights(root: &Path) -> AppResult<Vec<BodyWeight>> {
+    let mut all: Vec<BodyWeight> = read_csv(&root.join(BODY_FILE), &BODY_HEADER)?;
+    all.sort_by_key(|w| std::cmp::Reverse(w.date));
+    Ok(all)
+}
+
+/// A second value for the same day replaces the first.
+pub fn add_body_weight(root: &Path, date: NaiveDate, weight_kg: f64, today: NaiveDate) -> AppResult<()> {
+    if date > today {
+        return Err("Tanggal timbang tidak boleh setelah hari ini.".into());
+    }
+    if !(20.0..=400.0).contains(&weight_kg) {
+        return Err("Berat badan harus 20 sampai 400 kg.".into());
+    }
+    let mut all = body_weights(root)?;
+    all.retain(|w| w.date != date);
+    all.push(BodyWeight { date, weight_kg });
+    all.sort_by_key(|w| w.date);
+    write_csv(root, &root.join(BODY_FILE), &all)
 }

@@ -406,6 +406,101 @@ fn gym_keeps_last_and_best_sets() {
     assert_eq!(fs::read_to_string(d.join("data/gym.csv")).unwrap(), before);
 }
 
+fn planned(exercise: &str, sets: u32, reps: u32, step_kg: f64) -> gym::Target {
+    gym::Target { exercise: exercise.into(), sets, reps, step_kg }
+}
+
+fn save_program(d: &Path, old_name: Option<&str>, name: &str, exercises: Vec<gym::Target>) -> Result<(), String> {
+    gym::save_program(d, gym::ProgramForm { old_name: old_name.map(String::from), name: name.into(), exercises })
+}
+
+fn log_sets(d: &Path, day: &str, exercise: &str, weight_kg: f64, reps: u32, sets: u32) {
+    gym::add(d, gym::SetsForm { date: date(day), exercise: exercise.into(), weight_kg, reps, sets }, date("2027-01-31")).unwrap();
+}
+
+#[test]
+fn gym_programs_suggest_the_next_weight() {
+    let d = copy_data();
+    let next = || {
+        let p = gym::programs(&d).unwrap();
+        p[0].exercises[0].next.as_ref().map(|n| (n.weight_kg, n.reached))
+    };
+    save_program(&d, None, "Push", vec![planned("Bench press", 3, 8, 2.5)]).unwrap();
+    assert_eq!(next(), None);
+    // One set short of the target: repeat the weight.
+    log_sets(&d, "2027-01-18", "bench press", 40.0, 8, 2);
+    log_sets(&d, "2027-01-18", "bench press", 40.0, 6, 1);
+    assert_eq!(next(), Some((40.0, false)));
+    // Every set reached, after a lighter warm-up.
+    log_sets(&d, "2027-01-20", "Bench press", 20.0, 12, 1);
+    log_sets(&d, "2027-01-20", "Bench press", 40.0, 8, 3);
+    assert_eq!(next(), Some((42.5, true)));
+    // A single heavy set does not hide the weight that was reached.
+    log_sets(&d, "2027-01-20", "Bench press", 50.0, 3, 1);
+    assert_eq!(next(), Some((42.5, true)));
+}
+
+#[test]
+fn gym_programs_are_edited_in_place() {
+    let d = copy_data();
+    let names = || gym::programs(&d).unwrap().iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+    save_program(&d, None, "Push", vec![planned("Bench press", 3, 8, 2.5)]).unwrap();
+    save_program(&d, None, "Pull", vec![planned("Pull up", 3, 10, 0.0)]).unwrap();
+    save_program(&d, Some("Push"), " Push  A ", vec![planned("Dip", 3, 10, 0.0), planned("Bench press", 4, 6, 2.5)]).unwrap();
+    assert_eq!(names(), ["Push A", "Pull"]);
+    let p = gym::programs(&d).unwrap();
+    assert_eq!(p[0].exercises.iter().map(|e| (e.target.exercise.as_str(), e.target.sets)).collect::<Vec<_>>(), [("Dip", 3), ("Bench press", 4)]);
+
+    let one = || vec![planned("Squat", 3, 5, 5.0)];
+    assert!(save_program(&d, None, "pull", one()).is_err());
+    assert!(save_program(&d, Some("Push A"), "Pull", one()).is_err());
+    assert!(save_program(&d, Some("Legs"), "Legs", one()).is_err());
+    assert!(save_program(&d, None, " ", one()).is_err());
+    assert!(save_program(&d, None, "Legs", vec![]).is_err());
+    assert!(save_program(&d, None, "Legs", vec![planned("Squat", 3, 5, 5.0), planned("squat", 3, 5, 5.0)]).is_err());
+    for bad in [planned(" ", 3, 5, 5.0), planned("Squat", 0, 5, 5.0), planned("Squat", 3, 0, 5.0), planned("Squat", 3, 5, -1.0)] {
+        assert!(save_program(&d, None, "Legs", vec![bad]).is_err());
+    }
+    assert!(gym::delete_program(&d, "Legs").is_err());
+    gym::delete_program(&d, "Push A").unwrap();
+    assert_eq!(names(), ["Pull"]);
+    gym::delete_program(&d, "Pull").unwrap();
+    assert!(names().is_empty());
+}
+
+#[test]
+fn gym_days_of_this_week() {
+    let d = copy_data();
+    let today = date("2027-01-20"); // Wednesday
+    assert_eq!(gym::week(&d, today).unwrap().target, None);
+    log_sets(&d, "2027-01-17", "Squat", 60.0, 5, 3); // last week's Sunday
+    log_sets(&d, "2027-01-20", "Squat", 60.0, 5, 3);
+    log_sets(&d, "2027-01-18", "Bench press", 40.0, 8, 3);
+    log_sets(&d, "2027-01-18", "Dip", 0.0, 8, 3);
+    gym::set_days_target(&d, 4).unwrap();
+    gym::set_days_target(&d, 3).unwrap();
+    let w = gym::week(&d, today).unwrap();
+    assert_eq!(w.days, [date("2027-01-18"), date("2027-01-20")]);
+    assert_eq!(w.target, Some(3));
+    assert!(gym::set_days_target(&d, 0).is_err());
+    assert!(gym::set_days_target(&d, 8).is_err());
+}
+
+#[test]
+fn body_weight_has_one_value_per_day() {
+    let d = copy_data();
+    let today = date("2027-01-20");
+    let add = |day: &str, kg: f64| gym::add_body_weight(&d, date(day), kg, today);
+    add("2027-01-20", 65.5).unwrap();
+    add("2027-01-13", 66.0).unwrap();
+    add("2027-01-20", 65.2).unwrap(); // corrects the first entry
+    let w = gym::body_weights(&d).unwrap();
+    assert_eq!(w.iter().map(|w| (w.date, w.weight_kg)).collect::<Vec<_>>(), [(date("2027-01-20"), 65.2), (date("2027-01-13"), 66.0)]);
+    assert!(add("2027-01-21", 65.0).is_err());
+    assert!(add("2027-01-20", 6.5).is_err());
+    assert!(add("2027-01-20", f64::NAN).is_err());
+}
+
 #[test]
 fn daily_reminder_lists_what_is_open() {
     let d = copy_data();

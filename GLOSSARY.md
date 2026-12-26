@@ -50,3 +50,6 @@ Satu rangkaian repetisi satu gerakan gym dengan satu beban.
 
 **Gerakan** (di kode: `exercise`):
 Jenis latihan gym, seperti bench press. Huruf besar dan kecil tidak dibedakan.
+
+**Program** (di kode: `gym::Program`):
+Daftar gerakan gym untuk satu hari latihan, seperti Push. Tiap gerakan punya target set, repetisi, dan kenaikan beban.

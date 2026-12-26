@@ -288,6 +288,41 @@ pub fn add_gym_sets(form: gym::SetsForm) -> AppResult<()> {
     gym::add(&root(), form, local_today())
 }
 
+#[tauri::command]
+pub fn list_gym_programs() -> AppResult<Vec<gym::Program>> {
+    gym::programs(&root())
+}
+
+#[tauri::command]
+pub fn save_gym_program(form: gym::ProgramForm) -> AppResult<()> {
+    gym::save_program(&root(), form)
+}
+
+#[tauri::command]
+pub fn delete_gym_program(name: String) -> AppResult<()> {
+    gym::delete_program(&root(), &name)
+}
+
+#[tauri::command]
+pub fn gym_week() -> AppResult<gym::TrainingWeek> {
+    gym::week(&root(), local_today())
+}
+
+#[tauri::command]
+pub fn set_gym_target(days: u32) -> AppResult<()> {
+    gym::set_days_target(&root(), days)
+}
+
+#[tauri::command]
+pub fn list_body_weights() -> AppResult<Vec<gym::BodyWeight>> {
+    gym::body_weights(&root())
+}
+
+#[tauri::command]
+pub fn add_body_weight(date: NaiveDate, weight: f64) -> AppResult<()> {
+    gym::add_body_weight(&root(), date, weight, local_today())
+}
+
 /// Checks every half minute, because a single long sleep would drift while the Mac sleeps.
 fn remind(app: tauri::AppHandle) {
     let mut last_error = String::new();
@@ -330,7 +365,8 @@ pub fn run() {
             discard_session, todays_minutes, week_plan, hours_progress, on_time_progress, output_progress, list_scores, diagnostic_topics, add_scores,
             todays_review, save_review, list_materials, open_material, add_material,
             list_presentations, add_presentation, list_labs, set_lab_day, due_labs, mark_lab, list_categories, add_category,
-            english_days, mark_english, list_gym, add_gym_sets
+            english_days, mark_english, list_gym, add_gym_sets, list_gym_programs, save_gym_program, delete_gym_program,
+            gym_week, set_gym_target, list_body_weights, add_body_weight
         ])
         .run(tauri::generate_context!())
         .expect("aplikasi gagal dibuka");

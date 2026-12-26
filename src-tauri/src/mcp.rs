@@ -7,9 +7,9 @@ use std::io::{BufRead, Write};
 
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, latihan gym, dan evaluasi mingguan milik pengguna. \
+const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, latihan gym, berat badan, dan evaluasi mingguan milik pengguna. \
 Deadline pribadi selalu H-2 dari deadline asli, dan tepat waktu dinilai terhadap deadline pribadi. \
-Jangan mengarang data: durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, beban dan repetisi gym, dan jawaban evaluasi harus berasal dari pengguna.";
+Jangan mengarang data: durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, beban, repetisi, dan target gym, berat badan, dan jawaban evaluasi harus berasal dari pengguna.";
 
 /// Every property is required; optional answers are sent as null or an empty string.
 fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Value {
@@ -18,7 +18,7 @@ fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Va
         "name": name,
         "description": description,
         "inputSchema": { "type": "object", "properties": properties, "required": required },
-        "annotations": { "readOnlyHint": read_only, "destructiveHint": name == "discard_session", "openWorldHint": false },
+        "annotations": { "readOnlyHint": read_only, "destructiveHint": (["discard_session", "delete_gym_program"].contains(&name)), "openWorldHint": false },
     })
 }
 
@@ -108,6 +108,29 @@ fn tools() -> Vec<Value> {
             "reps": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Repetisi per set" },
             "sets": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Jumlah set yang sama" },
         })),
+        tool("list_gym_programs", "Program gym dan target tiap gerakan. next = beban berikutnya, reached = target tercapai di latihan terakhir, null = belum pernah dilatih.", true, json!({})),
+        tool("save_gym_program", "Membuat program gym, atau mengganti seluruh isi program yang ada. Target harus dari pengguna. Panggil list_gym_programs dulu; kirim ulang juga gerakan yang tidak berubah.", false, json!({
+            "old_name": { "type": ["string", "null"], "description": "Nama program yang diganti, atau null untuk program baru" },
+            "name": text("Nama program, misalnya Push"),
+            "exercises": { "type": "array", "minItems": 1, "items": {
+                "type": "object",
+                "required": ["exercise", "sets", "reps", "step_kg"],
+                "properties": {
+                    "exercise": text("Nama gerakan. Pakai nama dari list_gym kalau sudah ada"),
+                    "sets": { "type": "integer", "minimum": 1, "maximum": 20 },
+                    "reps": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Target repetisi di setiap set" },
+                    "step_kg": { "type": "number", "minimum": 0, "maximum": 100, "description": "Kenaikan beban saat target tercapai, 0 = tidak naik" },
+                },
+            } },
+        })),
+        tool("delete_gym_program", "Menghapus program gym, hanya kalau pengguna memintanya. Catatan set tidak ikut terhapus.", false, json!({ "name": text("Nama dari list_gym_programs") })),
+        tool("gym_week", "Tanggal latihan gym minggu ini dan target hari per minggu.", true, json!({})),
+        tool("set_gym_target", "Mengatur target hari latihan gym per minggu.", false, json!({ "days": { "type": "integer", "minimum": 1, "maximum": 7 } })),
+        tool("list_body_weights", "Catatan berat badan, terbaru di atas.", true, json!({})),
+        tool("add_body_weight", "Mencatat berat badan. Nilai lama di tanggal yang sama diganti.", false, json!({
+            "date": date("Tanggal timbang, YYYY-MM-DD, paling lambat hari ini"),
+            "weight": { "type": "number", "minimum": 20, "maximum": 400, "description": "Berat badan dalam kg" },
+        })),
         tool("todays_review", "Isi evaluasi bertanggal hari ini, atau null.", true, json!({})),
         tool("save_review", "Menyimpan evaluasi mingguan untuk hari ini. Hanya bisa sekali. \
               Yang tidak dijawab pengguna diisi null atau teks kosong.", false, json!({
@@ -175,6 +198,13 @@ fn call(name: &str, a: &Value) -> AppResult<String> {
         "mark_english" => saved(c::mark_english(arg(a, "app")?, arg(a, "date")?, arg(a, "done")?)),
         "list_gym" => show(c::list_gym()),
         "add_gym_sets" => saved(c::add_gym_sets(parse(a)?)),
+        "list_gym_programs" => show(c::list_gym_programs()),
+        "save_gym_program" => saved(c::save_gym_program(parse(a)?)),
+        "delete_gym_program" => saved(c::delete_gym_program(arg(a, "name")?)),
+        "gym_week" => show(c::gym_week()),
+        "set_gym_target" => saved(c::set_gym_target(arg(a, "days")?)),
+        "list_body_weights" => show(c::list_body_weights()),
+        "add_body_weight" => saved(c::add_body_weight(arg(a, "date")?, arg(a, "weight")?)),
         "todays_review" => show(c::todays_review()),
         "save_review" => saved(c::save_review(parse(a)?)),
         _ => Err(format!("Tool \"{name}\" tidak dikenal.")),

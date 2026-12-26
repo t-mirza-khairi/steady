@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { gym, formatDate, runCommand, today, type GymSet } from "./data.svelte";
+  import { tick } from "svelte";
+  import { gym, gymWeek, formatDate, formatKg, formatPastDate as day, runCommand, today, type GymProgram, type GymSet } from "./data.svelte";
+  import BodyWeight from "./BodyWeight.svelte";
+  import GymPrograms from "./GymPrograms.svelte";
 
   let exercise = $state("");
   let weight = $state<number | null>(null);
@@ -14,14 +17,28 @@
   const cleanName = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
   const known = $derived(gym.value?.find((e) => cleanName(e.name) === cleanName(exercise)));
 
-  const kg = (n: number) => (n ? `${n.toLocaleString("id-ID")} kg` : "Tanpa beban");
-  const day = (s: string) =>
-    formatDate(s, { day: "numeric", month: "short", year: s.slice(0, 4) === today.value?.date.slice(0, 4) ? undefined : "numeric" });
+  const kg = (n: number) => (n ? formatKg(n) : "Tanpa beban");
   /** "40 kg: 8, 8, 6 rep", with a new part each time the weight changes. */
   const summary = (list: GymSet[]) =>
     list
       .map((s, i) => (s.weight_kg === list[i - 1]?.weight_kg ? `, ${s.reps}` : `${i ? " rep; " : ""}${kg(s.weight_kg)}: ${s.reps}`))
       .join("") + " rep";
+
+  /** Fills the form with the target, to be corrected to what was really done. */
+  async function fill(e: GymProgram["exercises"][number]) {
+    exercise = e.exercise;
+    weight = e.next?.weight_kg ?? null;
+    reps = e.reps;
+    sets = e.sets;
+    error = "";
+    await tick();
+    weightInput?.focus();
+  }
+
+  let targetError = $state("");
+  async function setTarget(e: Event & { currentTarget: HTMLSelectElement }) {
+    targetError = await runCommand("set_gym_target", { days: Number(e.currentTarget.value) });
+  }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -41,6 +58,27 @@
     <h1>Gym</h1>
     <p class="muted">Catat set setelah latihan, lalu lihat beban terakhir dan terbaikmu</p>
   </header>
+
+  <section class="week">
+    {#if gymWeek.value}
+      {const w = $derived(gymWeek.value)}
+      <div>
+        <h2>Latihan minggu ini</h2>
+        <p class="numeric"><strong>{w.days.length}{w.target ? ` dari ${w.target}` : ""} hari</strong>
+          <span class="muted">{w.days.map((d) => formatDate(d, { weekday: "long" })).join(", ")}</span></p>
+      </div>
+      <label class="field"><span>Target per minggu</span>
+        <select value={w.target ?? ""} onchange={setTarget}>
+          {#if !w.target}<option value="" disabled>Belum diatur</option>{/if}
+          {#each [1, 2, 3, 4, 5, 6, 7] as n (n)}<option value={n}>{n} hari</option>{/each}
+        </select>
+      </label>
+    {/if}
+  </section>
+  {#each [gymWeek.error, targetError].filter(Boolean) as e, i (i)}<p class="alert" role="alert">{e}</p>{/each}
+
+  <GymPrograms {fill} {date} />
+
   {#if gym.error}<p class="alert" role="alert">{gym.error}</p>{/if}
 
   {#if gym.value}
@@ -81,9 +119,12 @@
       {/if}
     </section>
   {/if}
+
+  <BodyWeight />
 </div>
 
 <style>
+  .week { display: flex; justify-content: space-between; align-items: end; gap: 16px; }
   .numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: end; }
   .name { overflow-wrap: anywhere; }
 </style>
