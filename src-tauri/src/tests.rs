@@ -438,6 +438,16 @@ fn gym_programs_suggest_the_next_weight() {
     // A single heavy set does not hide the weight that was reached.
     log_sets(&d, "2027-01-20", "Bench press", 50.0, 3, 1);
     assert_eq!(next(), Some((42.5, true)));
+    // Lighter sets after failed heavy sets do not lower the suggestion.
+    log_sets(&d, "2027-01-22", "Bench press", 60.0, 8, 2);
+    log_sets(&d, "2027-01-22", "Bench press", 60.0, 6, 1);
+    log_sets(&d, "2027-01-22", "Bench press", 40.0, 8, 3);
+    assert_eq!(next(), Some((60.0, false)));
+    // With a target of one set, one failed heavier set already counts.
+    save_program(&d, Some("Push"), "Push", vec![planned("Bench press", 1, 5, 2.5)]).unwrap();
+    log_sets(&d, "2027-01-23", "Bench press", 65.0, 4, 1);
+    log_sets(&d, "2027-01-23", "Bench press", 50.0, 8, 1);
+    assert_eq!(next(), Some((65.0, false)));
 }
 
 #[test]

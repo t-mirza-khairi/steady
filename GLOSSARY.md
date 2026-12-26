@@ -53,3 +53,7 @@ Jenis latihan gym, seperti bench press. Huruf besar dan kecil tidak dibedakan.
 
 **Program** (di kode: `gym::Program`):
 Daftar gerakan gym untuk satu hari latihan, seperti Push. Tiap gerakan punya target set, repetisi, dan kenaikan beban.
+
+**Hari latihan gym** (di kode: `TrainingWeek.days`):
+Tanggal yang punya paling sedikit satu set gym.
+_Avoid_: Hari latihan (itu latihan bahasa Inggris)

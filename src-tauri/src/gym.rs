@@ -1,4 +1,4 @@
-//! Gym sets (data/gym.csv, one row per set) programs with a target per exercise (data/gym-programs.csv),
+//! Gym sets (data/gym.csv, one row per set), programs with a target per exercise (data/gym-programs.csv),
 //! the weekly target (data/gym-target.csv), and body weight (data/body-weight.csv).
 use crate::files::{write, AppResult};
 use crate::records::{monday, read_csv, write_csv};
@@ -139,9 +139,11 @@ pub struct Program {
     pub exercises: Vec<PlannedExercise>,
 }
 
-/// One step above the heaviest weight that reached the target, or else the heaviest weight again.
+/// One step above the weight that reached the target, or else the heaviest weight again.
+/// One extra heavier set is ignored, but failing two of them means the heavier weight was the real work.
 fn next_weight(last: &[Set], target: &Target) -> Option<NextWeight> {
-    let reached = |w: &f64| last.iter().filter(|s| s.weight_kg == *w && s.reps >= target.reps).count() >= target.sets as usize;
+    let reached = |w: &f64| last.iter().filter(|s| s.weight_kg == *w && s.reps >= target.reps).count() >= target.sets as usize
+        && last.iter().filter(|s| s.weight_kg > *w).count() < target.sets.min(2) as usize;
     let weights = || last.iter().map(|s| s.weight_kg);
     match weights().filter(reached).max_by(f64::total_cmp) {
         // Rounded, so 40.1 + 1.2 is not shown as 41.300000000000004.

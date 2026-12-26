@@ -23,7 +23,7 @@
     return e.step_kg ? `target tercapai, coba ${weight}` : `target tercapai, ${weight}`;
   }
 
-  const newRow = (): Row => ({ exercise: "", sets: 3, reps: 8, step_kg: 2.5 });
+  const newRow = (): Row => ({ exercise: "", sets: null, reps: null, step_kg: null });
   function edit(p?: GymProgram) {
     form = {
       old_name: p?.name ?? null,
@@ -81,7 +81,7 @@
       <p class="small muted">"Naik" ditambahkan ke beban kalau semua set mencapai target. Isi 0 kalau bebannya tidak naik.</p>
       {#if error}<p class="alert" role="alert">{error}</p>{/if}
       <div class="row">
-        <button class="primary" disabled={busy}>Simpan program</button>
+        <button disabled={busy}>Simpan program</button>
         <button type="button" onclick={() => form!.exercises.push(newRow())}>Tambah gerakan</button>
         <button type="button" class="quiet" onclick={() => (form = undefined)}>Batal</button>
         {#if form.old_name}
@@ -116,7 +116,7 @@
       {/each}
     </ul>
   {:else if gymPrograms.value}
-    <p class="muted">Belum ada program. Buat daftar gerakan seperti Push atau Legs, lalu isi form dari situ.</p>
+    <p class="muted">Buat program seperti Push atau Legs untuk mengisi form dari situ</p>
   {/if}
 </section>
 

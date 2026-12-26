@@ -36,10 +36,10 @@
   </div>
   {#if bodyWeights.error}<p class="alert" role="alert">{bodyWeights.error}</p>{/if}
   {#if bodyWeights.value}
-    <form onsubmit={save}>
+    <form class="panel-form" onsubmit={save}>
       <label class="field"><span>Berat (kg)</span><input type="number" min="20" max="400" step="any" required bind:value={weight} /></label>
       <label class="field"><span>Tanggal timbang</span><input type="date" required max={today.value?.date} bind:value={() => date, (d) => (chosenDate = d)} /></label>
-      <button class="primary" disabled={busy}>Simpan berat</button>
+      <button disabled={busy}>Simpan berat</button>
     </form>
     {#if error}<p class="alert" role="alert">{error}</p>{/if}
     {#if latest}

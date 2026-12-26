@@ -32,7 +32,7 @@ The app works directly on the owner's own study plan. The Markdown and CSV files
 - **Tugas:** assignments with their real deadline, personal deadline and first step.
 - **Materi:** files in `semester_4/<course>/`, newest first, opened in their default Mac app. New files are copied in and never overwrite existing ones. Each praktikum's lab day is set here.
 - **Presentasi:** a 3, 5 or 10 minute speaking practice with the week's focus and one thing to fix next time.
-- **Gym:** sets with weight and reps, and the latest and best sets per exercise, programs with a target and the next weight per exercise, training days against a weekly target, and body weight. Entered on the Mac after training, and never counted as study time.
+- **Gym:** sets with weight and reps, the latest and best sets per exercise, programs with a target and the next weight per exercise, training days against a weekly target, and body weight. Entered on the Mac after training, and never counted as study time.
 - **Progres:** hours against targets, weekly trend, on-time assignments, videos, Rust commits, and diagnostic and quiz scores.
 - **Evaluasi:** the weekly evaluation, which also chooses a normal or minimum week next. Once saved, it can only be changed by editing its file.
 - **Notification:** once a day at 18.30 (Sunday 08.30) while the app is open, and only when English practice, lab data or an urgent assignment is still open.
