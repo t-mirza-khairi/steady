@@ -244,7 +244,7 @@ Flat. Areas are separated by color, space and 1px lines.
 - **States:** changes take 150ms, or none with reduced motion. Focus is a 2px accent outline, lime in the panel. Disabled is 50% opacity.
 
 ### Navigation
-22px icons in the rail, `muted` until hovered or current. The current page is `accent` with a 3px marker on the rail's edge. The page name appears in a teal tooltip on hover and focus.
+22px icons in the rail, `muted` until hovered or current. The current page is `accent` with a 3px marker on the rail's edge. The page name appears in a teal tooltip on hover and focus. In a narrow window, the timer or a round 40px start button sits at the bottom, both outlined in `accent`. The start button's tooltip names the category it starts.
 
 ### Day Bars
 Three bars, normally yesterday, today and tomorrow. Each has a pointed white date tag, the plan and two values. Past and current days add a wavy progress line and a percentage. The line's shape is fixed; only its filled length is data.

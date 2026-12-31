@@ -31,6 +31,8 @@
 
   /** Cmd+1 to Cmd+8 open the pages in navigation order. */
   async function shortcut(e: KeyboardEvent) {
+    // Focus moves from the start button to the timer, so holding Enter would press both.
+    if (e.repeat && e.key === "Enter" && (e.target as Element).closest(".running, .start")) return e.preventDefault();
     const next = (Object.keys(PAGES) as (keyof typeof PAGES)[])[Number(e.key) - 1];
     if (!next || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     e.preventDefault();
@@ -85,7 +87,7 @@
         {formatClock(session?.seconds ?? 0)}
       </button>
     {:else}
-      <button class="start primary" aria-label="Mulai belajar: {session?.category}" disabled={session?.busy || activeSession.value === undefined} onclick={startSession}><Icon name="play" size={16} /></button>
+      <button class="start" aria-label="Mulai belajar: {session?.category}" disabled={session?.busy || activeSession.value === undefined} onclick={startSession}><Icon name="play" size={16} /></button>
     {/if}
   </nav>
   <main bind:this={main} tabindex="-1">
@@ -120,7 +122,7 @@
   }
   .link:hover::after, .link:focus-visible::after, .start:hover::after, .start:focus-visible::after { opacity: 1; }
   .running, .start { display: none; flex: none; margin-top: auto; }
-  .start { position: relative; place-items: center; width: 40px; height: 40px; padding: 0; }
+  .start { position: relative; place-items: center; width: 40px; height: 40px; padding: 0; border-color: var(--accent); color: var(--accent); }
   .running { padding: 4px 6px; border-color: var(--accent); font-size: 12px; font-weight: 600; }
   main { overflow-y: auto; padding: 28px 36px 40px; }
   main:focus { outline: none; }
