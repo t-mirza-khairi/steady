@@ -15,12 +15,17 @@
 
   const BOLD = /\*\*(\S(?:.*?\S)?)\*\*/s;
 
-  const CLAUDE_MODELS = [["claude:", "Claude (bawaan)"], ["claude:fable", "Claude Fable"], ["claude:opus", "Claude Opus"], ["claude:sonnet", "Claude Sonnet"], ["claude:haiku", "Claude Haiku"]];
+  /** `name` and `effort` are "Gemini Neon" and "High". The same name appears once per effort. */
+  type Model = { value: string; name: string; effort: string };
+  const EFFORTS = ["", "Low", "Medium", "High", "XHigh", "Max"];
+  const DEFAULT_EFFORT = "Effort bawaan";
+  const CLAUDE_MODELS: Model[] = [["", "bawaan"], ["fable", "Fable"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]].flatMap(([id, name]) =>
+    EFFORTS.map((effort) => ({ value: `claude:${id}${effort && `:${effort.toLowerCase()}`}`, name: `Claude ${name}`, effort })));
   const ANTIGRAVITY = "antigravity:";
 
   let items = $state<Item[]>([]);
-  let model = $state(CLAUDE_MODELS[0][0]);
-  let antigravityModels = $state.raw([[ANTIGRAVITY, "Antigravity (bawaan)"]]);
+  let model = $state(CLAUDE_MODELS[0].value);
+  let antigravityModels = $state.raw<Model[]>([{ value: ANTIGRAVITY, name: "Antigravity bawaan", effort: "" }]);
   /** The model that got the last message. */
   let current: string;
   let draft = $state("");
@@ -37,6 +42,25 @@
   let page: HTMLElement;
   let field: HTMLTextAreaElement;
   let picker: HTMLInputElement;
+
+  const allModels = $derived([...CLAUDE_MODELS, ...antigravityModels]);
+  const find = (value: string) => allModels.find((m) => m.value === value)!;
+  const picked = $derived(find(model));
+  // Both makers offer a Claude Opus, so the name alone is not enough.
+  const family = (m: Model) => `${m.value.split(":")[0]}:${m.name}`;
+  const variants = (key: string) => allModels.filter((m) => family(m) === key);
+  const efforts = $derived(variants(family(picked)).sort((a, b) => EFFORTS.indexOf(a.effort) - EFFORTS.indexOf(b.effort)));
+
+  /** Keeps the effort if the new model has it. */
+  function pickFamily(key: string) {
+    const all = variants(key);
+    model = (all.find((m) => m.effort === picked.effort) ?? all[0]).value;
+  }
+
+  function parseModel([value, label]: [string, string]): Model {
+    const [, name, effort] = label.match(/^(.*) \((Low|Medium|High|XHigh|Max)\)$/) ?? [, label, ""];
+    return { value, name: name!, effort: effort! };
+  }
 
   const waiting = $derived(items.some((i) => i.type === "ask" && !i.outcome));
 
@@ -60,7 +84,7 @@
     if (unseen !== undefined) log.children[unseen]?.scrollIntoView();
     unseen = undefined;
     // Without the list, Antigravity's default can still be picked; sending then reports what is wrong.
-    if (antigravityModels.length === 1) invoke<string[][]>("chat_models").then((list) => (antigravityModels = [antigravityModels[0], ...list])).catch(() => {});
+    if (antigravityModels.length === 1) invoke<[string, string][]>("chat_models").then((list) => (antigravityModels = [antigravityModels[0], ...list.map(parseModel)])).catch(() => {});
   }
 
   function finish() {
@@ -143,9 +167,9 @@
         items.splice(index, 0, { type: "restart", text: "Percakapan dimulai ulang. Asisten tidak ingat pesan di atas." });
         reveal();
       } else if (!isNew && chosen !== current && items[index]?.type === "user") {
-        const name = [...CLAUDE_MODELS, ...antigravityModels].find(([value]) => value === chosen)![1];
+        const { name, effort } = find(chosen);
         const lost = items.slice(0, index).some((i) => i.type === "user" && i.files.length);
-        items.splice(index, 0, { type: "note", text: `Dilanjutkan dengan ${name}.${lost ? " Lampiran sebelumnya tidak ikut, jadi lampirkan lagi kalau masih perlu." : ""}` });
+        items.splice(index, 0, { type: "note", text: `Dilanjutkan dengan ${name}${effort && ` (${effort})`}.${lost ? " Lampiran sebelumnya tidak ikut, jadi lampirkan lagi kalau masih perlu." : ""}` });
         reveal();
       }
       current = chosen;
@@ -269,10 +293,6 @@
     <div class="row status">
       <p class="small muted" role="status">{stopping ? "Menghentikan..." : waiting ? "Menunggu izinmu." : reading ? "Membaca file..." : busy ? "Sedang menjawab..." : ""}</p>
       {#if waiting && !stopping}<button type="button" class="quiet small" onclick={showAsk}>Lihat permintaan</button>{/if}
-      <select class="small muted" aria-label="Model" disabled={busy} bind:value={model}>
-        <optgroup label="Claude">{#each CLAUDE_MODELS as [value, name]}<option {value}>{name}</option>{/each}</optgroup>
-        <optgroup label="Antigravity (Google)">{#each antigravityModels as [value, name]}<option {value}>{name}</option>{/each}</optgroup>
-      </select>
     </div>
     {#each fileErrors as e}<p class="alert" role="alert">{e}</p>{/each}
     {#if files.length}
@@ -284,11 +304,35 @@
     {/if}
     <input type="file" multiple hidden bind:this={picker} onchange={attach} />
     <div class="box">
-      <button type="button" class="quiet" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={reading} onclick={() => picker.click()}><Icon name="plus" size={20} /></button>
       <textarea
         rows="1" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
         onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && send(e)}
       ></textarea>
+      <button type="button" class="quiet" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={reading} onclick={() => picker.click()}><Icon name="plus" size={20} /></button>
+      <!-- Each select is invisible on top of its label, because it cannot show an icon or its own colors. -->
+      <div class="picker">
+        {#if picked.name.startsWith("Claude")}
+          <svg width="18" height="18" viewBox="0 0 24 24" stroke="#d97757" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1M8.2 2.8l7.6 18.4M2.8 15.8l18.4-7.6" /></svg>
+        {:else}
+          <span class="gemini"></span>
+        {/if}
+        <span aria-hidden="true">{picked.name}</span>
+        <Icon name="down" size={16} />
+        <select aria-label="Model" disabled={busy} bind:value={() => family(picked), pickFamily}>
+          {#each [["Claude", CLAUDE_MODELS], ["Antigravity (Google)", antigravityModels]] as const as [label, models]}
+            <optgroup {label}>{#each models.filter((m, i) => models.findIndex((o) => o.name === m.name) === i) as m}<option value={family(m)}>{m.name}</option>{/each}</optgroup>
+          {/each}
+        </select>
+      </div>
+      {#if efforts.length > 1}
+        <div class="picker muted">
+          <span aria-hidden="true">{picked.effort || DEFAULT_EFFORT}</span>
+          <Icon name="down" size={16} />
+          <select aria-label="Effort" disabled={busy} bind:value={model}>
+            {#each efforts as m}<option value={m.value}>{m.effort || DEFAULT_EFFORT}</option>{/each}
+          </select>
+        </div>
+      {/if}
       {#if busy}
         <button type="button" class="primary" aria-label="Berhenti" title="Berhenti" disabled={stopping} onclick={stop}><Icon name="stop" /></button>
       {:else}
@@ -330,13 +374,21 @@
   .restart::before, .restart::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
   form { position: sticky; bottom: -40px; display: grid; gap: 6px; padding: 8px 0 20px; background: var(--bg); }
   .status { min-height: 28px; }
-  .box { display: flex; align-items: end; gap: 4px; padding: 7px; border: 1px solid var(--field-border); border-radius: 26px; }
+  .box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px; border: 1px solid var(--field-border); border-radius: 20px; background: var(--tint); }
+  .box .quiet:hover:not(:disabled) { background: var(--track); }
   .box:has(textarea:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .box button { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; }
+  .box .primary { margin-left: auto; }
+  .picker { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: 38px; padding: 0 12px; border-radius: 999px; transition: background-color 150ms; }
+  .picker:hover:not(:has(:disabled)) { background: var(--track); }
+  .picker:has(:disabled) { opacity: 0.5; }
+  .picker:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .picker select { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+  .picker select:disabled { cursor: default; }
+  .gemini { width: 18px; height: 18px; background: conic-gradient(#ea4335, #4285f4 25% 45%, #34a853 60%, #fbbc04 75%, #ea4335); clip-path: path("M9 0C9.6 5.4 12.6 8.4 18 9C12.6 9.6 9.6 12.6 9 18C8.4 12.6 5.4 9.6 0 9C5.4 8.4 8.4 5.4 9 0z"); }
   .status button { padding: 3px 12px; }
-  .status select { width: auto; max-width: 100%; margin-left: auto; padding: 3px 8px; }
   /* Grows with the text, then scrolls. */
-  textarea { flex: 1; min-width: 0; max-height: 180px; padding: 7px 6px; border: 0; outline: none; background: none; resize: none; field-sizing: content; }
+  textarea { flex: 1 0 100%; max-height: 180px; padding: 7px 8px; border: 0; outline: none; background: none; resize: none; field-sizing: content; }
   textarea::placeholder { color: var(--muted); opacity: 1; }
   form .primary:disabled { opacity: 1; background: var(--track); color: var(--muted); }
   @media (max-width: 940px) {

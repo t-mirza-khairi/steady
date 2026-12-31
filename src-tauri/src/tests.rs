@@ -965,6 +965,11 @@ fn chat_moves_to_another_model() {
     let to_antigravity = sent(chat::Agent::Antigravity { session: "s1".into(), text: String::new() }, &mut old);
     assert_eq!(to_antigravity["params"]["prompt"][1], json!({ "type": "text", "text": "lagi" }));
 
+    assert!(chat::claude_options("").is_empty());
+    assert_eq!(chat::claude_options("opus"), ["--model", "opus"]);
+    assert_eq!(chat::claude_options("opus:high"), ["--model", "opus", "--effort", "high"]);
+    assert_eq!(chat::claude_options(":high"), ["--effort", "high"]);
+
     let models = chat::parse_models("Fetching available models...\ngemini-x-low\tGemini X (Low)\n");
     assert_eq!(models, [("antigravity:gemini-x-low".to_string(), "Gemini X (Low)".to_string())]);
 }

@@ -32,7 +32,7 @@ Kalau limit pemakaian Claude habis, percakapan dilanjutkan Antigravity lewat `ag
 
 Percakapan hilang dari layar saat aplikasi ditutup. Tombol Berhenti menghentikan jawaban tanpa menghapus ingatan percakapan. Kalau Claude Code atau Antigravity sendiri berhenti, pesan berikutnya memulai percakapan baru, dan garis pembatas menandainya.
 
-Pilihan model ada di atas kotak pesan: model Claude lewat Claude Code, dan model dari `agy models` lewat Antigravity. "Bawaan" mengikuti pengaturan masing-masing CLI. Model bisa diganti di tengah percakapan. Isinya ikut dikirim sebagai teks ke model baru, tapi lampiran lama tidak. Pilihan kembali ke Claude saat aplikasi dibuka lagi. Kalau limit Claude habis, Antigravity melanjutkan dengan model bawaannya.
+Pilihan model ada di dalam kotak pesan, di sebelah tombol plus: model Claude lewat Claude Code, dan model dari `agy models` lewat Antigravity. Effort dipilih di sebelahnya, kalau modelnya punya. "Bawaan" mengikuti pengaturan masing-masing CLI. Model dan effort bisa diganti di tengah percakapan. Isinya ikut dikirim sebagai teks ke model baru, tapi lampiran lama tidak. Pilihan kembali ke Claude saat aplikasi dibuka lagi. Kalau limit Claude habis, Antigravity melanjutkan dengan model bawaannya.
 
 Versi terminalnya, yang selalu mulai dengan model bawaan Claude:
 

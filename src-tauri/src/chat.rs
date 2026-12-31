@@ -17,7 +17,8 @@ const ANTIGRAVITY_PREFIX: &str = "mcp_pelacak-belajar_";
 /// Arguments Antigravity adds to every tool for its own interface.
 const ANTIGRAVITY_ARGUMENTS: [&str; 4] = ["toolSummary", "toolAction", "explanation", "waitForPreviousTools"];
 
-/// A model is "claude:<name>" or "antigravity:<name>". Without a name, the CLI uses its own default.
+/// A model is "claude:<name>", "claude:<name>:<effort>" or "antigravity:<name>", where the name includes the effort.
+/// Without a name or effort, the CLI uses its own default.
 const CLAUDE_MODEL: &str = "claude:";
 const ANTIGRAVITY_MODEL: &str = "antigravity:";
 
@@ -157,6 +158,11 @@ fn start(model: &str, format: &str) -> Result<Started> {
     }
 }
 
+pub fn claude_options(model: &str) -> Vec<&str> {
+    let (name, effort) = model.split_once(':').unwrap_or((model, ""));
+    [["--model", name], ["--effort", effort]].into_iter().filter(|[_, value]| !value.is_empty()).flatten().collect()
+}
+
 fn start_claude(model: &str, format: &str) -> Result<Started> {
     let root = commands::root();
     let config = json!({ "mcpServers": { SERVER: {
@@ -174,9 +180,7 @@ fn start_claude(model: &str, format: &str) -> Result<Started> {
         .env_remove("ANTHROPIC_API_KEY")
         .env_remove("ANTHROPIC_AUTH_TOKEN")
         .current_dir(&root);
-    if !model.is_empty() {
-        claude.args(["--model", model]);
-    }
+    claude.args(claude_options(model));
     spawn(&mut claude, CLAUDE, format!("Claude Code atau folder {} tidak ditemukan.", root.display()))
 }
 
