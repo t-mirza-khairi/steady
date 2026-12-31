@@ -77,7 +77,8 @@ pub fn take(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> {
 /// Today's blocks at the first check after studying starts, unless the timer runs or the planned minutes are done.
 pub fn take_start(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> {
     let today = now.date();
-    if now.time() < plan::study_start(root, today)? || !is_new(root, "last-start-reminder.txt", &today.to_string())? {
+    let Some(start) = plan::blocks_start(root, today)? else { return Ok(None) };
+    if now.time() < start || !is_new(root, "last-start-reminder.txt", &today.to_string())? {
         return Ok(None);
     }
     let blocks = plan::day_blocks(root, today)?;

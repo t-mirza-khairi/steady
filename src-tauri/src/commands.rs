@@ -128,8 +128,7 @@ pub fn week_plan() -> AppResult<Vec<Day>> {
         .take(7)
         .map(|date| {
             let minutes = records::minutes_by_category(&sessions, date, 1).values().sum();
-            let blocks = plan::day_blocks(&root, date)?;
-            Ok(Day { date, minutes, start: plan::blocks_start(&root, date, &blocks)?, blocks })
+            Ok(Day { date, minutes, blocks: plan::day_blocks(&root, date)?, start: plan::blocks_start(&root, date)? })
         })
         .collect()
 }

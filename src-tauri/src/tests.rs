@@ -399,6 +399,17 @@ fn start_time_follows_the_readme() {
         assert!(start("2027-01-03").unwrap_err().contains("jam mulai belajar tidak terbaca"));
         assert_eq!(start("2026-12-31"), Ok(None)); // no start time needed
     }
+
+    // Without blocks, neither the screen nor the notification needs a time.
+    set("Senin-Sabtu malam", "Libur");
+    assert_eq!(start("2027-01-24"), Ok(None));
+    assert_eq!(reminder::take_start(&d, "2027-01-24T10:00:00".parse().unwrap()), Ok(None));
+    review::save(&d, date("2027-01-23"), &review::ReviewForm { minimum: true, ..Default::default() }).unwrap();
+    assert_eq!(start("2027-01-25"), Ok(None));
+
+    // A wrong end time does not drop the block.
+    set("Senin-Sabtu 20.00-22.30", "09.00-12.75 Rust, Video 60 menit");
+    assert_eq!(plan::day_blocks(&d, date("2027-01-24")).unwrap().len(), 2);
 }
 
 #[test]

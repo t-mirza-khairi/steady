@@ -28,7 +28,7 @@
 
   type Blocks = { name: string; minutes: number }[];
   const total = (blocks: Blocks) => sum(blocks.map((b) => b.minutes));
-  /** When block `i` starts, like "20.00". */
+  /** When block `i` starts, like "20.00", or "" without a start time. */
   const blockStart = (d: { start: string | null; blocks: Blocks }, i: number) => (d.start ? formatTime(minuteOfDay(d.start) + total(d.blocks.slice(0, i))) : "");
   /** "1j 30m", for the narrow columns in the day bars. */
   const shortMinutes = (n: number) => formatMinutes(n).replace(" jam", "j").replace(" mnt", "m");

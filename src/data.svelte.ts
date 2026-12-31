@@ -25,7 +25,7 @@ export interface Today {
   first_step: string | null;
   done_when: string | null;
   blocks: { name: string; minutes: number; category: string | null }[];
-  /** "20:00:00", or null on a day without blocks. */
+  /** "20:00:00", or null on a day off or in a minimum week. */
   start: string | null;
   minimum: string[] | null;
 }
@@ -218,7 +218,7 @@ export const formatMinutes = (minutes: number) => {
 /** "20:00:00" as minutes after midnight. */
 export const minuteOfDay = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 export const formatTime = (minute: number) =>
-  `${String(Math.floor(minute / 60)).padStart(2, "0")}.${String(minute % 60).padStart(2, "0")}`;
+  `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}.${String(minute % 60).padStart(2, "0")}`;
 export const sum = (r: Record<string, number> | number[]) => Object.values(r).reduce((a, b) => a + b, 0);
 export const formatClock = (seconds: number) => {
   const d = Math.max(0, Math.floor(seconds));
