@@ -41,10 +41,16 @@ pub struct Exercise {
     pub last: Vec<Set>,
     /// The heaviest set, or the one with more reps at the same weight.
     pub best: Set,
+    /// The best set of each day, oldest first.
+    pub history: Vec<Set>,
 }
 
 fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn better(a: &&Set, b: &&Set) -> std::cmp::Ordering {
+    a.weight_kg.total_cmp(&b.weight_kg).then(a.reps.cmp(&b.reps))
 }
 
 fn same_name(a: &str, b: &str) -> bool {
@@ -60,12 +66,13 @@ pub fn list(root: &Path) -> AppResult<Vec<Exercise>> {
         if exercises.iter().any(|e| same_name(&e.name, &s.exercise)) {
             continue;
         }
-        let all = || sets.iter().filter(|x| same_name(&x.exercise, &s.exercise));
-        let best = all().max_by(|a, b| a.weight_kg.total_cmp(&b.weight_kg).then(a.reps.cmp(&b.reps))).unwrap();
+        let all: Vec<&Set> = sets.iter().filter(|x| same_name(&x.exercise, &s.exercise)).collect();
+        let history: Vec<Set> = all.chunk_by(|a, b| a.date == b.date).map(|day| (*day.iter().copied().max_by(better).unwrap()).clone()).collect();
         exercises.push(Exercise {
             name: s.exercise.clone(),
-            last: all().filter(|x| x.date == s.date).cloned().collect(),
-            best: best.clone(),
+            last: all.iter().copied().filter(|x| x.date == s.date).cloned().collect(),
+            best: history.iter().max_by(better).unwrap().clone(),
+            history,
         });
     }
     Ok(exercises)

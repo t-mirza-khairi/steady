@@ -74,9 +74,10 @@ export interface GymTarget {
   reps: number;
   step_kg: number;
 }
+export type PlannedExercise = GymTarget & { next: { weight_kg: number; reached: boolean } | null };
 export interface GymProgram {
   name: string;
-  exercises: (GymTarget & { next: { weight_kg: number; reached: boolean } | null })[];
+  exercises: PlannedExercise[];
 }
 
 /** One data source from Rust. If it cannot be read, its error is kept for display. */
@@ -111,7 +112,7 @@ export const presentations = new Source<Presentations>("list_presentations");
 export const labs = new Source<Lab[]>("list_labs");
 export const dueLabs = new Source<{ folder: string; name: string; date: string }[]>("due_labs");
 export const english = new Source<{ name: string; days: string[] }[]>("english_days");
-export const gym = new Source<{ name: string; last: GymSet[]; best: GymSet }[]>("list_gym");
+export const gym = new Source<{ name: string; last: GymSet[]; best: GymSet; history: GymSet[] }[]>("list_gym");
 export const gymPrograms = new Source<GymProgram[]>("list_gym_programs");
 export const gymWeek = new Source<{ days: string[]; target: number | null }>("gym_week");
 export const bodyWeights = new Source<{ date: string; weight_kg: number }[]>("list_body_weights");
@@ -119,6 +120,13 @@ export const review = new Source<string | null>("todays_review");
 
 const sources = [today, assignments, categories, activeSession, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, english, gym, gymPrograms, gymWeek, bodyWeights, review];
 export const loadAll = () => Promise.all(sources.map((s) => s.load()));
+
+/** Chosen on the Gym page and shared with the side panel. No date means today. */
+export const gymChoice = $state<{ program: string; date?: string }>({ program: "" });
+export const gymDate = () => gymChoice.date ?? today.value?.date ?? "";
+export const currentProgram = () => gymPrograms.value?.find((p) => p.name === gymChoice.program) ?? gymPrograms.value?.[0];
+export const isLogged = (e: PlannedExercise) =>
+  gym.value?.some((g) => g.name.toLowerCase() === e.exercise.toLowerCase() && g.last[0].date === gymDate()) ?? false;
 
 /** Runs a change, then reloads all data. Returns the error message, or "" on success. */
 export async function runCommand(command: string, args: InvokeArgs = {}, options?: InvokeOptions): Promise<string> {

@@ -251,17 +251,20 @@ Three bars, normally yesterday, today and tomorrow. Each has a pointed white dat
 ### Week Chart
 One row per day. Hours count from the start of each day's session, so evenings and Sunday morning share a scale. Blocks are pointed tags in the category's color. Blocks under 45 minutes show an icon instead of a name, with the full text in the tooltip and accessible label. A dot marks the current time.
 
+### Line Charts
+`src/LineChart.svelte`, one value over time: a 2px `accent` line with 8px dots, `border` grid lines and the latest value written at its end. Dates are spaced by the calendar, and the axis need not start at zero. Hovering shows a teal tooltip, and the same values are in a table on the page.
+
 ### Statistics
 A three-part ring around a rocket, with the same three values as labeled 5px bars below. The ring is decorative.
 
 ### Study Panel
-From top to bottom: emblem, first step, category picker, start button, study hours, day name or timer, landscape. During a session, the current category and "Selesai belajar" replace the step and picker.
+From top to bottom: emblem, first step, category picker, start button, study hours, day name or timer, landscape. During a session, the current category and "Selesai belajar" replace the step and picker. On Gym without a running session, it shows the next exercise, program picker, "Catat set" and training days instead.
 
 ### Lists and Tables
 List items have a 40px circle with an icon, a name with a `muted` line below, and a value at the end. A finished item's circle is leaf with a check. A dashed circle with a plus marks an empty place that can be filled. Clickable rows get a rounded `tint` background on hover. A check always means reached; criteria use plain dots. Tables have 1px row lines and no outer border.
 
 ### Day Toggles
-Seven round buttons of up to 30px, Monday to Sunday, below an app's name in Bahasa Inggris. A used day is leaf with a check, today has a 2px accent outline, and later days are disabled.
+Seven round buttons of up to 30px, Monday to Sunday, below an app's name in Bahasa Inggris. The app's own logo (`src/logos/`) replaces the circle mark. A used day is leaf with a check, today has a 2px accent outline, and later days are disabled.
 
 ### Inputs / Fields
 `bg` fill, 1px `field-border`, 10px corners, 13px label above. Add and edit forms sit in a `tint` panel.

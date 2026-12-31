@@ -1,22 +1,18 @@
 <script lang="ts">
-  import { gym, gymPrograms, formatKg, runCommand, type GymProgram, type GymTarget } from "./data.svelte";
+  import { gymChoice, gymPrograms, currentProgram, isLogged as done, formatKg, runCommand, type GymProgram, type GymTarget, type PlannedExercise } from "./data.svelte";
   import Icon from "./Icon.svelte";
 
-  type Planned = GymProgram["exercises"][number];
-  let { fill, date }: { fill: (e: Planned) => void; date: string } = $props();
+  let { fill }: { fill: (e: PlannedExercise) => void } = $props();
 
   type Row = { [K in keyof GymTarget]: GymTarget[K] | null };
-  let chosen = $state("");
   let form = $state<{ old_name: string | null; name: string; exercises: Row[] }>();
   let confirming = $state(false);
   let busy = $state(false);
   let error = $state("");
 
-  const current = $derived(gymPrograms.value?.find((p) => p.name === chosen) ?? gymPrograms.value?.[0]);
-  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  const done = (e: Planned) => gym.value?.some((g) => same(g.name, e.exercise) && g.last[0].date === date);
+  const current = $derived(currentProgram());
 
-  function advice(e: Planned) {
+  function advice(e: PlannedExercise) {
     if (!e.next) return "belum pernah dicatat";
     const weight = e.next.weight_kg ? formatKg(e.next.weight_kg) : "tanpa beban";
     if (!e.next.reached) return `ulangi ${weight}`;
@@ -43,7 +39,7 @@
     e.preventDefault();
     const name = form!.name.trim().replace(/\s+/g, " ");
     if (!(await run("save_gym_program", { form }))) return;
-    chosen = name;
+    gymChoice.program = name;
     form = undefined;
   }
   async function remove() {
@@ -97,7 +93,7 @@
     {#if gymPrograms.value!.length > 1}
       <div class="row" role="radiogroup" aria-label="Pilih program">
         {#each gymPrograms.value! as p (p.name)}
-          <label class="choice"><input type="radio" name="program" checked={p === current} onchange={() => (chosen = p.name)} />{p.name}</label>
+          <label class="choice"><input type="radio" name="program" checked={p === current} onchange={() => (gymChoice.program = p.name)} />{p.name}</label>
         {/each}
       </div>
     {:else}

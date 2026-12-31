@@ -325,28 +325,36 @@ pub fn add_body_weight(date: NaiveDate, weight: f64) -> AppResult<()> {
 
 /// Checks every half minute, because a single long sleep would drift while the Mac sleeps.
 fn remind(app: tauri::AppHandle) {
-    let mut last_error = String::new();
+    let mut last_errors: [String; 3] = Default::default();
     loop {
         std::thread::sleep(std::time::Duration::from_secs(30));
         // macOS shows no banner for the app in front, so wait until another app is.
         if app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false)) {
             continue;
         }
-        let body = match reminder::take(&root(), Local::now().naive_local()) {
-            Err(e) if e == last_error => None,
-            Err(e) => {
-                last_error = e.clone();
-                Some(e)
-            }
-            Ok(body) => {
-                last_error.clear();
-                body
-            }
-        };
-        if let Some(body) = body {
-            // The plugin does not report it when macOS refuses to show a notification.
-            if let Err(e) = app.notification().builder().title("Cek Steady hari ini").body(body).show() {
-                eprintln!("Notifikasi gagal: {e}");
+        let (root, now) = (root(), Local::now().naive_local());
+        let checks = [
+            ("Cek Steady hari ini", reminder::take(&root, now)),
+            ("Waktunya belajar", reminder::take_start(&root, now)),
+            ("Timer masih berjalan", reminder::take_timer(&root, now)),
+        ];
+        for ((title, result), last_error) in checks.into_iter().zip(&mut last_errors) {
+            let body = match result {
+                Err(e) if e == *last_error => None,
+                Err(e) => {
+                    *last_error = e.clone();
+                    Some(e)
+                }
+                Ok(body) => {
+                    last_error.clear();
+                    body
+                }
+            };
+            if let Some(body) = body {
+                // The plugin does not report it when macOS refuses to show a notification.
+                if let Err(e) = app.notification().builder().title(title).body(body).show() {
+                    eprintln!("Notifikasi gagal: {e}");
+                }
             }
         }
     }

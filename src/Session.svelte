@@ -2,9 +2,13 @@
   import { tick } from "svelte";
   import {
     activeSession, today, formatClock, formatDate, formatTime, startMinute, categories, isUrgent, assignments, runCommand, clock, sum,
+    gymChoice, gymPrograms, gymWeek, currentProgram, isLogged, formatKg, type PlannedExercise,
   } from "./data.svelte";
   import Icon from "./Icon.svelte";
   import Scene from "./Scene.svelte";
+
+  /** Given on the Gym page, where the panel is about training unless a study session is running. */
+  let { logSets }: { logSets?: (e?: PlannedExercise) => void } = $props();
 
   const FIRST_STEPS: Record<string, string> = {
     Matematika: "Lihat satu contoh soal, tutup, lalu kerjakan ulang.",
@@ -33,6 +37,11 @@
   const seconds = $derived(activeSession.value ? ((stoppedAt ?? clock.now) - Date.parse(activeSession.value.start)) / 1000 : 0);
   const maxMinutes = $derived(Math.max(1, Math.ceil(seconds / 60)));
   const planned = $derived(h && !h.minimum ? sum(h.blocks.map((b) => b.minutes)) : 0);
+
+  const training = $derived(logSets && !activeSession.value);
+  const program = $derived(currentProgram());
+  const nextExercise = $derived(program?.exercises.find((e) => !isLogged(e)));
+  const weight = (e: PlannedExercise) => (e.next ? `, ${e.next.weight_kg ? formatKg(e.next.weight_kg) : "tanpa beban"}` : "");
 
   async function run(command: string, args = {}) {
     busy = true;
@@ -75,12 +84,35 @@
   <div class="step">
     <svg class="emblem" width="60" height="60" viewBox="0 0 60 60" aria-hidden="true">
       <circle cx="30" cy="30" r="30" fill="#cfe9f5" />
-      <path d="M30 33V20" stroke="#01575c" stroke-width="2.5" stroke-linecap="round" />
-      <path d="M30 25c0-7 5-11 12-11 0 7-5 11-12 11z" fill="#5bb989" /><path d="M30 29c0-6-4-9-10-9 0 6 4 9 10 9z" fill="#a9cf4e" />
-      <path d="M30 34c-5-4-11-5-18-4v15c7-1 13 0 18 4 5-4 11-5 18-4V30c-7-1-13 0-18 4z" fill="#fff" /><path d="M30 34v15c5-4 11-5 18-4V30c-7-1-13 0-18 4z" fill="#dcebf2" />
-      <path d="M16 35q5 0 10 2M16 40q5 0 10 2M44 35q-5 0-10 2M44 40q-5 0-10 2" fill="none" stroke="#1b7685" stroke-width="1.5" stroke-linecap="round" />
+      {#if training}
+        <path d="M19 30h22" stroke="#01575c" stroke-width="3.5" stroke-linecap="round" />
+        <path d="M20 20v20M40 20v20" stroke="#5bb989" stroke-width="6" stroke-linecap="round" /><path d="M13 25v10M47 25v10" stroke="#a9cf4e" stroke-width="5" stroke-linecap="round" />
+      {:else}
+        <path d="M30 33V20" stroke="#01575c" stroke-width="2.5" stroke-linecap="round" />
+        <path d="M30 25c0-7 5-11 12-11 0 7-5 11-12 11z" fill="#5bb989" /><path d="M30 29c0-6-4-9-10-9 0 6 4 9 10 9z" fill="#a9cf4e" />
+        <path d="M30 34c-5-4-11-5-18-4v15c7-1 13 0 18 4 5-4 11-5 18-4V30c-7-1-13 0-18 4z" fill="#fff" /><path d="M30 34v15c5-4 11-5 18-4V30c-7-1-13 0-18 4z" fill="#dcebf2" />
+        <path d="M16 35q5 0 10 2M16 40q5 0 10 2M44 35q-5 0-10 2M44 40q-5 0-10 2" fill="none" stroke="#1b7685" stroke-width="1.5" stroke-linecap="round" />
+      {/if}
     </svg>
-    {#if activeSession.error}
+    {#if training}
+      <div>
+        <h2>{nextExercise?.exercise ?? (program ? `${program.name} sudah dicatat` : "Catat latihanmu")}</h2>
+        <p class="small numeric">
+          {nextExercise ? `Gerakan berikutnya, ${nextExercise.sets} x ${nextExercise.reps}${weight(nextExercise)}` : program ? "Semua gerakan sudah punya set" : "Tulis gerakan, beban, dan repetisinya"}
+        </p>
+      </div>
+      <div class="controls">
+        {#if program}
+          <span class="select">
+            <select aria-label="Program" value={program.name} onchange={(e) => (gymChoice.program = e.currentTarget.value)}>
+              {#each gymPrograms.value ?? [] as p (p.name)}<option>{p.name}</option>{/each}
+            </select>
+            <Icon name="down" size={16} />
+          </span>
+        {/if}
+        <button class="primary" onclick={() => logSets?.(nextExercise)}><Icon name="plus" size={16} />Catat set</button>
+      </div>
+    {:else if activeSession.error}
       <p class="alert" role="alert">{activeSession.error} Perbaiki atau pindahkan file itu dulu supaya timer bisa dipakai.</p>
     {:else if activeSession.value}
       <div>
@@ -127,11 +159,19 @@
         {/if}
       </div>
     {/if}
-    {#if error}<p class="alert" role="alert">{error}</p>{/if}
+    {#if error && !training}<p class="alert" role="alert">{error}</p>{/if}
   </div>
 
   <div class="when">
-    {#if h && planned}
+    {#if training}
+      {#if gymWeek.value}
+        <p>Latihan minggu ini:</p>
+        <dl class="hours numeric">
+          <div><dt>Sudah</dt><dd>{gymWeek.value.days.length} hari</dd></div>
+          <div><dt>Target</dt><dd>{gymWeek.value.target ? `${gymWeek.value.target} hari` : "Belum diatur"}</dd></div>
+        </dl>
+      {/if}
+    {:else if h && planned}
       <p>Jam belajar:</p>
       <dl class="hours numeric">
         <div><dt>Mulai</dt><dd>{formatTime(startMinute(h.date))}</dd></div>

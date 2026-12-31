@@ -390,6 +390,11 @@ fn gym_keeps_last_and_best_sets() {
     assert_eq!(e.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["Bench press", "Pull up"]);
     assert_eq!(e[0].last.iter().map(|s| s.reps).collect::<Vec<_>>(), [8, 8, 6]);
     assert_eq!((e[0].best.weight_kg, e[0].best.reps), (42.5, 5));
+    // One set per day, oldest first: the heaviest, then the most reps.
+    assert_eq!(
+        e[0].history.iter().map(|s| (s.date, s.weight_kg, s.reps)).collect::<Vec<_>>(),
+        [(date("2027-01-17"), 42.5, 4), (date("2027-01-18"), 42.5, 5), (date("2027-01-20"), 40.0, 8)]
+    );
 
     let before = fs::read_to_string(d.join("data/gym.csv")).unwrap();
     assert!(before.starts_with("date,exercise,weight_kg,reps\n2027-01-18,Bench press,42.5,5\n"));
@@ -516,6 +521,7 @@ fn daily_reminder_lists_what_is_open() {
     let d = copy_data();
     let today = date("2027-01-20");
     let open = || reminder::open_items(&d, today).unwrap_or_default();
+    gym::add_body_weight(&d, today, 65.0, today).unwrap();
     assert_eq!(open(), "Duolingo dan Stimuler belum hari ini.");
     english::mark(&d, "Duolingo".into(), today, true, today).unwrap();
     assert_eq!(open(), "Stimuler belum hari ini.");
@@ -548,12 +554,76 @@ fn reminds_once_a_day() {
     assert!(take("2027-01-24T08:30:00"));
     // Nothing open at the first check: a deadline that turns up later waits for the next day.
     let monday = date("2027-01-25");
+    gym::add_body_weight(&d, monday, 65.0, monday).unwrap();
     for app in english::APPS {
         english::mark(&d, app.into(), monday, true, monday).unwrap();
     }
     assert!(!take("2027-01-25T18:30:00"));
     assignments::add(&d, form("Laporan 1", "2027-01-27")).unwrap();
     assert!(!take("2027-01-25T19:00:00"));
+}
+
+#[test]
+fn daily_reminder_covers_gym_weight_and_review() {
+    let d = copy_data();
+    let has = |day: &str, line: &str| reminder::open_items(&d, date(day)).unwrap_or_default().contains(line);
+    // Without a target there is nothing to fall behind on.
+    assert!(!has("2027-01-20", "Gym"));
+    gym::set_days_target(&d, 2).unwrap();
+    assert!(has("2027-01-20", "Gym baru 0 dari 2 hari minggu ini."));
+    let train = |day: &str| {
+        let form = gym::SetsForm { date: date(day), exercise: "Squat".into(), weight_kg: 40.0, reps: 8, sets: 1 };
+        gym::add(&d, form, date(day)).unwrap()
+    };
+    train("2027-01-20");
+    assert!(!has("2027-01-20", "Gym"));
+    assert!(has("2027-01-21", "Gym baru 1 dari 2 hari minggu ini."));
+    train("2027-01-21");
+    assert!(!has("2027-01-22", "Gym"));
+
+    assert!(has("2027-01-20", "Berat badan"));
+    gym::add_body_weight(&d, date("2027-01-13"), 65.0, date("2027-01-20")).unwrap();
+    assert!(!has("2027-01-19", "Berat badan"));
+    assert!(has("2027-01-20", "Berat badan"));
+
+    assert!(!has("2027-01-22", "Evaluasi")); // Friday
+    assert!(has("2027-01-23", "Evaluasi") && has("2027-01-24", "Evaluasi"));
+    review::save(&d, date("2027-01-23"), &Default::default()).unwrap();
+    assert!(!has("2027-01-23", "Evaluasi") && !has("2027-01-24", "Evaluasi"));
+}
+
+#[test]
+fn reminds_when_studying_starts() {
+    let d = copy_data();
+    let take = |s: &str| reminder::take_start(&d, s.parse().unwrap()).unwrap();
+    // The sample README starts at 19.00, and at 09.00 on Sunday.
+    assert_eq!(take("2027-01-20T18:59:00"), None);
+    assert_eq!(take("2027-01-20T19:00:00").unwrap(), "Matematika 90 menit, Laporan 60 menit.");
+    assert_eq!(take("2027-01-20T19:01:00"), None);
+    assert_eq!(take("2027-01-24T08:59:00"), None);
+    assert_eq!(take("2027-01-24T09:00:00").unwrap(), "Rust 240 menit.");
+    assert_eq!(take("2026-12-31T19:00:00"), None); // day off
+    let readme = fs::read_to_string(d.join("README.md")).unwrap();
+    fs::write(d.join("README.md"), readme.replace("Senin-Sabtu 19.00", "Senin-Sabtu 20.00")).unwrap();
+    assert_eq!(take("2027-01-21T19:59:00"), None);
+    assert!(take("2027-01-21T20:00:00").is_some());
+    // Already studying.
+    start(&d, "Rust".into(), Local.with_ymd_and_hms(2027, 1, 22, 19, 50, 0).unwrap()).unwrap();
+    assert_eq!(take("2027-01-22T20:00:00"), None);
+}
+
+#[test]
+fn reminds_of_a_forgotten_timer() {
+    let d = copy_data();
+    let take = |s: &str| reminder::take_timer(&d, s.parse().unwrap()).unwrap();
+    assert_eq!(take("2027-01-20T23:00:00"), None);
+    // Wednesday has 150 planned minutes.
+    start(&d, "Rust".into(), Local.with_ymd_and_hms(2027, 1, 20, 19, 0, 0).unwrap()).unwrap();
+    assert_eq!(take("2027-01-20T21:29:00"), None);
+    assert_eq!(take("2027-01-20T21:30:00").unwrap(), "Rust sudah 2 jam 30 menit. Simpan sesinya kalau sudah selesai.");
+    assert_eq!(take("2027-01-20T22:29:00"), None);
+    assert!(take("2027-01-20T22:30:00").is_some());
+    assert!(take("2027-01-21T07:00:00").is_some()); // still counted from the day it started
 }
 
 #[test]

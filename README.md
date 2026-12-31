@@ -49,7 +49,7 @@ Versi terminalnya:
 | `data/gym-target.csv` | `days_per_week` |
 | `data/body-weight.csv` | `date,weight_kg`: satu nilai per tanggal |
 | `data/active-session.json` | Ada hanya selama timer berjalan |
-| `data/last-reminder.txt` | Tanggal pengingat terakhir, supaya muncul sekali sehari. Tidak dicadangkan. |
+| `data/last-reminder.txt`, `data/last-start-reminder.txt`, `data/last-timer-reminder.txt` | Pengingat terakhir, supaya tidak muncul dua kali. Tidak dicadangkan. |
 | `data/backups/` | Salinan file sebelum setiap perubahan. Tidak dihapus otomatis. |
 | `minggu/YYYY-MM-DD.md` | Evaluasi |
 | `semester_4/<mata_kuliah>/` | Materi. File baru bisa ditambah, file yang ada tidak pernah diubah atau ditimpa. |
@@ -78,7 +78,11 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Hari latihan bahasa Inggris ditandai sendiri, karena Steady tidak tersambung ke Duolingo atau Stimuler. Hanya minggu ini yang bisa diubah, dan latihannya tidak dihitung sebagai jam belajar.
 - Latihan gym tidak dihitung sebagai jam belajar. Set terbaik = beban terberat, lalu repetisi terbanyak. Set yang salah catat diperbaiki atau dihapus di `gym.csv`.
 - Target gym tercapai = di latihan terakhir ada cukup set dengan beban yang sama dan repetisi sesuai target. Beban berikutnya = beban itu ditambah kenaikannya. Kalau belum tercapai, sarannya mengulang beban terberat di latihan terakhir. Satu set yang lebih berat diabaikan, tapi dua atau lebih dianggap beban latihan yang sebenarnya. Riwayat gerakan dipakai bersama oleh semua program.
+- Grafik beban memakai set terberat tiap hari latihan. Gerakan yang belum pernah diberi beban memakai repetisi terbanyak. Jarak titik mengikuti tanggal, dan sumbunya tidak mulai dari nol.
 - Hari latihan gym = tanggal yang punya paling sedikit satu set.
-- Notifikasi muncul sekali sehari mulai 18.30 (Minggu 08.30), hanya kalau latihan bahasa Inggris, data praktikum, atau tugas mendesak belum beres. Steady harus terbuka, dan izin notifikasinya aktif di System Settings. macOS tidak menampilkan notifikasi untuk aplikasi yang sedang di depan, jadi selama jendela Steady aktif, notifikasinya menunggu sampai kamu pindah ke aplikasi lain. Kalau Mac tidur sampai lewat tengah malam, pengingat hari itu dilewati.
+- Notifikasi harian muncul sekali mulai 18.30 (Minggu 08.30), hanya kalau ada yang belum beres: latihan bahasa Inggris, data praktikum, tugas mendesak, target hari gym minggu ini, berat badan yang belum dicatat 7 hari, atau evaluasi mingguan (Sabtu dan Minggu).
+- Notifikasi mulai belajar muncul sekali pada jam mulai di `README.md` folder Kuliah, kecuali saat libur, minggu minimum, timer sudah berjalan, atau menit rencana hari itu sudah tercapai.
+- Notifikasi timer muncul saat sesi mencapai menit rencana hari itu (90 menit kalau tidak ada rencana), lalu tiap jam sampai sesinya disimpan atau dibuang.
+- Untuk semua notifikasi, Steady harus terbuka, dan izin notifikasinya aktif di System Settings. macOS tidak menampilkan notifikasi untuk aplikasi yang sedang di depan, jadi selama jendela Steady aktif, notifikasinya menunggu sampai kamu pindah ke aplikasi lain. Kalau Mac tidur sampai lewat tengah malam, pengingat hari itu dilewati.
 - README tidak punya langkah pertama per hari. Setelah 17 Januari dipakai langkah dari tugas paling mendesak, atau langkah umum per kategori.
 - Evaluasi yang sudah tersimpan hanya ditampilkan. Untuk mengubahnya, edit file `.md`-nya.

@@ -100,7 +100,7 @@ pub fn tools() -> Vec<Value> {
             "date": date("Tanggal latihan, YYYY-MM-DD"),
             "done": { "type": "boolean" },
         })),
-        tool("list_gym", "Gerakan gym, terbaru di atas: semua set di latihan terakhir dan set terberat.", true, json!({})),
+        tool("list_gym", "Gerakan gym, terbaru di atas: semua set di latihan terakhir, set terberat, dan set terberat tiap hari latihan (history).", true, json!({})),
         tool("add_gym_sets", "Mencatat set gym yang beban dan repetisinya sama. Panggil sekali per kombinasi, misalnya dua kali untuk 40 kg 2x8 lalu 1x6.", false, json!({
             "date": date("Tanggal latihan, YYYY-MM-DD, paling lambat hari ini"),
             "exercise": text("Nama gerakan. Pakai nama dari list_gym kalau sudah ada"),

@@ -1,8 +1,10 @@
 <script lang="ts">
+  import LineChart from "./LineChart.svelte";
   import { bodyWeights, daysLeft, formatKg, formatPastDate, runCommand, today } from "./data.svelte";
 
   let weight = $state<number | null>(null);
   let chosenDate = $state<string>();
+  let showAll = $state(false);
   let busy = $state(false);
   let error = $state("");
 
@@ -43,10 +45,11 @@
     </form>
     {#if error}<p class="alert" role="alert">{error}</p>{/if}
     {#if latest}
+      <LineChart label="Berat badan" format={formatKg} points={bodyWeights.value.map((w) => ({ date: w.date, value: w.weight_kg })).reverse()} />
       <table>
         <thead><tr><th>Tanggal</th><th>Berat</th><th>Perubahan</th></tr></thead>
         <tbody>
-          {#each bodyWeights.value.slice(0, 8) as w, i (w.date)}
+          {#each showAll ? bodyWeights.value : bodyWeights.value.slice(0, 8) as w, i (w.date)}
             {const before = $derived(bodyWeights.value[i + 1])}
             <tr>
               <td>{formatPastDate(w.date)}</td>
@@ -56,6 +59,9 @@
           {/each}
         </tbody>
       </table>
+      {#if bodyWeights.value.length > 8 && !showAll}
+        <div class="row"><button class="quiet" onclick={() => (showAll = true)}>Tampilkan semua ({bodyWeights.value.length})</button></div>
+      {/if}
     {/if}
   {/if}
 </section>

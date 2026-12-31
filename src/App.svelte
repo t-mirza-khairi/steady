@@ -14,6 +14,8 @@
   const PAGES = { "Hari ini": "calendar", Tugas: "list", Materi: "book", Presentasi: "mic", Gym: "dumbbell", Progres: "chart", Evaluasi: "clipboard", Asisten: "message" } as const;
   let page = $state<keyof typeof PAGES>("Hari ini");
 
+  let gymPage = $state<ReturnType<typeof Gym>>();
+
   loadAll();
   $effect(() => {
     const id = setInterval(() => {
@@ -49,14 +51,14 @@
     <div hidden={page !== "Tugas"}><Assignments /></div>
     <div hidden={page !== "Materi"}><Materials /></div>
     <div hidden={page !== "Presentasi"}><Presentation /></div>
-    <div hidden={page !== "Gym"}><Gym /></div>
+    <div hidden={page !== "Gym"}><Gym bind:this={gymPage} /></div>
     <div hidden={page !== "Progres"}><Progress /></div>
     <div hidden={page !== "Evaluasi"}>
       {#key today.value?.date}<Review />{/key}
     </div>
     <div hidden={page !== "Asisten"}><Chat /></div>
   </main>
-  <aside aria-label="Sesi belajar"><Session /></aside>
+  <aside aria-label={page === "Gym" && !activeSession.value ? "Latihan gym" : "Sesi belajar"}><Session logSets={page === "Gym" ? gymPage?.fill : undefined} /></aside>
 </div>
 
 <style>

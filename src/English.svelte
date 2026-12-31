@@ -1,8 +1,11 @@
 <script lang="ts">
   import { clock, english, formatDate, iso, runCommand } from "./data.svelte";
-  import Icon, { type IconName } from "./Icon.svelte";
+  import Icon from "./Icon.svelte";
+  // The CSP blocks data: URLs, so small images must stay separate files.
+  import duolingo from "./logos/duolingo.png?no-inline";
+  import stimuler from "./logos/stimuler.png?no-inline";
 
-  const APP_ICONS: Record<string, IconName> = { Duolingo: "languages", Stimuler: "mic" };
+  const LOGOS: Record<string, string> = { Duolingo: duolingo, Stimuler: stimuler };
 
   const today = $derived(iso(new Date(clock.now)));
   /** The date `n` days after today, or before it if negative. */
@@ -34,9 +37,8 @@
   {#each [english.error, error].filter(Boolean) as e, i (i)}<p class="alert" role="alert">{e}</p>{/each}
   <ul class="items">
     {#each english.value ?? [] as app (app.name)}
-      {const reached = $derived(app.days.includes(today))}
       <li>
-        <span class={["mark", { reached }]}><Icon name={reached ? "check" : APP_ICONS[app.name]} /></span>
+        <img class={{ round: app.name === "Stimuler" }} src={LOGOS[app.name]} alt="" width="40" height="40" />
         <div>
           <p>{app.name}</p>
           <p class="small muted" role="status">{status(app.days)}</p>
@@ -61,6 +63,9 @@
   .stack { gap: 12px; }
   .items { gap: 16px; }
   .items li { align-items: flex-start; }
+  img { flex: none; border-radius: 23%; }
+  /* The outline keeps the black logo visible on the dark background. */
+  .round { border-radius: 50%; box-shadow: 0 0 0 1px var(--field-border); }
   .days { display: grid; grid-template-columns: repeat(7, minmax(0, 30px)); gap: 6px; margin-top: 8px; }
   .days button { display: grid; place-items: center; aspect-ratio: 1; padding: 0; font-size: 12px; }
   .days .today { border: 2px solid var(--accent); color: var(--accent); font-weight: 600; }

@@ -1,7 +1,7 @@
 //! Daily focus and weekly targets, read from rencana-persiapan.md and README.md.
 use crate::files::{read, AppResult};
 use crate::assignments::cells;
-use chrono::{Datelike, Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate, NaiveTime};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -159,6 +159,20 @@ fn prep_block(focus: &str, t: NaiveDate) -> Option<Block> {
     let main = focus.split(',').next().unwrap_or(focus);
     let minutes = if t.weekday() == chrono::Weekday::Sun { 240 } else { 90 };
     Some(Block { name: main.into(), minutes, category: category(main) })
+}
+
+/// When studying starts: "Senin-Sabtu 20.00-22.30, ..." in README.md, or the Sunday row of its schedule.
+pub fn study_start(root: &Path, t: NaiveDate) -> AppResult<NaiveTime> {
+    let text = read(&root.join("README.md"))?;
+    let range = if t.weekday() == chrono::Weekday::Sun {
+        table_rows(&text).find(|b| b.len() == 2 && b[0] == "Minggu").map(|mut b| b.remove(1))
+    } else {
+        text.lines().find_map(|b| b.strip_prefix("Senin-Sabtu ")).map(String::from)
+    };
+    range
+        .and_then(|r| clock_minutes(r.split_once('-')?.0))
+        .and_then(|m| NaiveTime::from_hms_opt(m / 60, m % 60, 0))
+        .ok_or("README.md: jam mulai belajar tidak terbaca.".into())
 }
 
 /// One day's planned blocks. Empty before the plan starts and in a minimum week, which has no schedule.
