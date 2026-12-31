@@ -14,7 +14,7 @@ Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap berupa 
 
 ## Server MCP
 
-Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, kecuali membuka dan menambah file materi, dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
+Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, kecuali membuka dan menambah file materi (hanya di aplikasi) dan mengganti nama gerakan gym (hanya di MCP, termasuk lewat Asisten), dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
 
 ```bash
 claude mcp add --scope user pelacak-belajar -- "$HOME/Kuliah/app/Steady.app/Contents/MacOS/pelacak-belajar" --mcp
@@ -76,7 +76,7 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Latihan presentasi yang sedang berjalan belum disimpan, jadi hilang kalau aplikasi ditutup. Latihan tidak dihitung sebagai video atau jam belajar.
 - Pengingat data praktikum muncul di Hari ini pada hari lab dan tetap ada sampai ditandai atau sampai lab berikutnya. Paling awal 18 Januari 2027, dan tidak pernah untuk lab sebelum harinya diatur.
 - Hari latihan bahasa Inggris ditandai sendiri, karena Steady tidak tersambung ke Duolingo atau Stimuler. Hanya minggu ini yang bisa diubah, dan latihannya tidak dihitung sebagai jam belajar.
-- Latihan gym tidak dihitung sebagai jam belajar. Set terbaik = beban terberat, lalu repetisi terbanyak. Set yang salah catat diperbaiki atau dihapus di `gym.csv`.
+- Latihan gym tidak dihitung sebagai jam belajar. Set terbaik = beban terberat, lalu repetisi terbanyak. Set yang salah catat diperbaiki atau dihapus di `gym.csv`. Kalau nama gerakan diganti ke nama yang sudah ada, riwayat keduanya digabung.
 - Target gym tercapai = di latihan terakhir ada cukup set dengan beban yang sama dan repetisi sesuai target. Beban berikutnya = beban itu ditambah kenaikannya. Kalau belum tercapai, sarannya mengulang beban terberat di latihan terakhir. Satu set yang lebih berat diabaikan, tapi dua atau lebih dianggap beban latihan yang sebenarnya. Riwayat gerakan dipakai bersama oleh semua program.
 - Grafik beban memakai set terberat tiap hari latihan. Gerakan yang belum pernah diberi beban memakai repetisi terbanyak. Jarak titik mengikuti tanggal, dan sumbunya tidak mulai dari nol.
 - Hari latihan gym = tanggal yang punya paling sedikit satu set.

@@ -303,6 +303,11 @@ pub fn delete_gym_program(name: String) -> AppResult<()> {
     gym::delete_program(&root(), &name)
 }
 
+/// Only offered over MCP; the window has no page for it.
+pub fn rename_exercise(old_name: String, new_name: String) -> AppResult<()> {
+    gym::rename_exercise(&root(), &old_name, &new_name)
+}
+
 #[tauri::command]
 pub fn gym_week() -> AppResult<gym::TrainingWeek> {
     gym::week(&root(), local_today())

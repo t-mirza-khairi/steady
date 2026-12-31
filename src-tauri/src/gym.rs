@@ -226,6 +226,36 @@ pub fn delete_program(root: &Path, name: &str) -> AppResult<()> {
     write_csv(root, &path, &rows)
 }
 
+/// Renames an exercise in every logged set and program. If the new name is already used, their histories merge.
+pub fn rename_exercise(root: &Path, old: &str, new: &str) -> AppResult<()> {
+    let (old, new) = (one_line(old), one_line(new));
+    if new.is_empty() {
+        return Err("Isi nama gerakan.".into());
+    }
+    let mut sets: Vec<Set> = read_csv(&root.join(FILE), &HEADER)?;
+    let mut rows = program_rows(root)?;
+    let in_sets = sets.iter().any(|s| same_name(&s.exercise, &old));
+    let in_programs = rows.iter().any(|r| same_name(&r.exercise, &old));
+    if !in_sets && !in_programs {
+        return Err(format!("Gerakan \"{old}\" tidak ditemukan."));
+    }
+    if !same_name(&old, &new) {
+        let has = |program: &str, name: &str| rows.iter().any(|r| same_name(&r.program, program) && same_name(&r.exercise, name));
+        if let Some(r) = rows.iter().find(|r| has(&r.program, &old) && has(&r.program, &new)) {
+            return Err(format!("Program \"{}\" sudah berisi \"{old}\" dan \"{new}\". Hapus salah satunya dari program dulu.", r.program));
+        }
+    }
+    if in_sets {
+        sets.iter_mut().filter(|s| same_name(&s.exercise, &old)).for_each(|s| s.exercise = new.clone());
+        write_csv(root, &root.join(FILE), &sets)?;
+    }
+    if in_programs {
+        rows.iter_mut().filter(|r| same_name(&r.exercise, &old)).for_each(|r| r.exercise = new.clone());
+        write_csv(root, &root.join(PROGRAMS_FILE), &rows)?;
+    }
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 struct DaysTarget {
     days_per_week: u32,

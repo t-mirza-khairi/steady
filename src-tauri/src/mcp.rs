@@ -18,7 +18,7 @@ fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Va
         "name": name,
         "description": description,
         "inputSchema": { "type": "object", "properties": properties, "required": required },
-        "annotations": { "readOnlyHint": read_only, "destructiveHint": (["discard_session", "delete_gym_program"].contains(&name)), "openWorldHint": false },
+        "annotations": { "readOnlyHint": read_only, "destructiveHint": (["discard_session", "delete_gym_program", "rename_exercise"].contains(&name)), "openWorldHint": false },
     })
 }
 
@@ -124,6 +124,10 @@ pub fn tools() -> Vec<Value> {
             } },
         })),
         tool("delete_gym_program", "Menghapus program gym, hanya kalau pengguna memintanya. Catatan set tidak ikut terhapus.", false, json!({ "name": text("Nama dari list_gym_programs") })),
+        tool("rename_exercise", "Mengganti nama gerakan gym di semua catatan set dan semua program. Kalau nama baru sudah dipakai, riwayat keduanya digabung dan tidak bisa dipisah lagi. Hanya kalau pengguna memintanya.", false, json!({
+            "old_name": text("Nama lama, dari list_gym atau list_gym_programs"),
+            "new_name": text("Nama baru. Untuk menggabungkan, pakai nama gerakan yang sudah ada"),
+        })),
         tool("gym_week", "Tanggal latihan gym minggu ini dan target hari per minggu.", true, json!({})),
         tool("set_gym_target", "Mengatur target hari latihan gym per minggu.", false, json!({ "days": { "type": "integer", "minimum": 1, "maximum": 7 } })),
         tool("list_body_weights", "Catatan berat badan, terbaru di atas.", true, json!({})),
@@ -201,6 +205,7 @@ fn call(name: &str, a: &Value) -> AppResult<String> {
         "list_gym_programs" => show(c::list_gym_programs()),
         "save_gym_program" => saved(c::save_gym_program(parse(a)?)),
         "delete_gym_program" => saved(c::delete_gym_program(arg(a, "name")?)),
+        "rename_exercise" => saved(c::rename_exercise(arg(a, "old_name")?, arg(a, "new_name")?)),
         "gym_week" => show(c::gym_week()),
         "set_gym_target" => saved(c::set_gym_target(arg(a, "days")?)),
         "list_body_weights" => show(c::list_body_weights()),

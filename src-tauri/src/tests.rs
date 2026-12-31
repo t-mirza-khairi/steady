@@ -484,6 +484,38 @@ fn gym_programs_are_edited_in_place() {
 }
 
 #[test]
+fn renaming_an_exercise_merges_its_history() {
+    let d = copy_data();
+    log_sets(&d, "2027-01-04", "Lat Pull Down", 40.0, 8, 2);
+    // Only logged sets have the old name: no programs file is created.
+    gym::rename_exercise(&d, "Lat Pull Down", "Lat Pull  Down").unwrap();
+    assert!(!d.join("data/gym-programs.csv").exists());
+    log_sets(&d, "2027-01-06", "Lat Pulldown", 45.0, 8, 2);
+    save_program(&d, None, "Upper", vec![planned("Lat Pull Down", 2, 8, 2.5), planned("Bicep Curl", 3, 10, 1.0)]).unwrap();
+    save_program(&d, None, "Pull", vec![planned("Lat Pulldown", 2, 8, 2.5)]).unwrap();
+
+    gym::rename_exercise(&d, "lat pull down", " Lat  Pulldown ").unwrap();
+    let e = gym::list(&d).unwrap();
+    assert_eq!((e.len(), e[0].name.as_str(), e[0].history.len()), (1, "Lat Pulldown", 2));
+    let p = gym::programs(&d).unwrap();
+    assert_eq!(p[0].exercises[0].target.exercise, "Lat Pulldown");
+    assert_eq!(p[0].exercises[0].next.as_ref().unwrap().weight_kg, 47.5);
+
+    // An exercise that is only in a program, and a change of capitals.
+    gym::rename_exercise(&d, "Bicep Curl", "dumbbell curl").unwrap();
+    gym::rename_exercise(&d, "dumbbell curl", "Dumbbell Curl").unwrap();
+    assert_eq!(gym::programs(&d).unwrap()[0].exercises[1].target.exercise, "Dumbbell Curl");
+
+    // Refused changes leave both files as they were.
+    let files = || ["data/gym.csv", "data/gym-programs.csv"].map(|f| fs::read_to_string(d.join(f)).unwrap());
+    let before = files();
+    assert!(gym::rename_exercise(&d, "Lat Pulldown", "Dumbbell Curl").is_err());
+    assert!(gym::rename_exercise(&d, "Squat", "Leg Press").is_err());
+    assert!(gym::rename_exercise(&d, "Lat Pulldown", " ").is_err());
+    assert_eq!(files(), before);
+}
+
+#[test]
 fn gym_days_of_this_week() {
     let d = copy_data();
     let today = date("2027-01-20"); // Wednesday
