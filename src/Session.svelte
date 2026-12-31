@@ -29,10 +29,15 @@
   let minutes = $state<number>();
 
   const h = $derived(today.value);
-  const defaultCategory = $derived(h?.minimum ? "Matematika" : (h?.blocks.find((b) => b.category)?.category ?? "Matematika"));
+  const plannedCategory = $derived(h?.blocks.find((b) => b.category)?.category);
+  const defaultCategory = $derived(h?.minimum ? "Matematika" : (plannedCategory ?? "Matematika"));
   const category = $derived(activeSession.value?.category ?? (chosen || defaultCategory));
+  const urgentStep = $derived((assignments.value ?? []).find((t) => isUrgent(t) && t.first_step)?.first_step);
   const firstStep = $derived(
-    h?.first_step ?? ((assignments.value ?? []).find((t) => isUrgent(t) && t.first_step)?.first_step || FIRST_STEPS[category] || "Tulis satu langkah yang selesai dalam 5 menit."),
+    (category === plannedCategory && h?.first_step) ||
+      (category === defaultCategory && urgentStep) ||
+      FIRST_STEPS[category] ||
+      "Tulis satu langkah yang selesai dalam 5 menit.",
   );
   const seconds = $derived(activeSession.value ? ((stoppedAt ?? clock.now) - Date.parse(activeSession.value.start)) / 1000 : 0);
   const maxMinutes = $derived(Math.max(1, Math.ceil(seconds / 60)));
