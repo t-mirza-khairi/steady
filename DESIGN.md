@@ -212,7 +212,7 @@ Frontmatter names match the CSS custom properties in `src/styles.css`. Entries e
 
 Three columns fill the window: a 72px icon rail, a scrolling main area, and a 272px study panel. The panel is on every page. Main content is at most 900px wide, with padding of 28px above, 36px at the sides and 40px below. Sections are 36px apart (28px on Hari ini) and items within them 16px.
 
-Hari ini has two rows: day bars beside a 190px statistics column, then the week chart beside today's lists. The second row becomes one column when the content is 640px wide or less, the first at 560px. Week chart blocks show an icon when their name does not fit.
+Hari ini has two rows: day bars beside a 190px statistics column, then the week chart beside today's lists. Urgent assignments sit between the rows, and only when there are none does their section move into the lists. The second row becomes one column when the content is 640px wide or less, the first at 560px. Week chart blocks show an icon when their name does not fit.
 
 At 940px or less, the panel becomes a band above the content, with the landscape at its right end, and shows only on Hari ini. On other pages a running timer appears at the bottom of the rail instead. The default window is 1160 x 800 and the minimum is 760 x 560.
 
@@ -222,7 +222,7 @@ Flat. Areas are separated by color, space and 1px lines.
 
 ### Shadow Vocabulary
 - **Panel button** (`box-shadow: 0 6px 16px rgb(2 40 60 / 28%)`): the white main button on the gradient.
-- **Page button** (`box-shadow: 0 8px 18px rgb(1 87 92 / 20%)`): "Lihat semua tugas" on Hari ini.
+- **Page button** (`box-shadow: 0 8px 18px rgb(1 87 92 / 20%)`): "Lihat semua tugas" on Hari ini when no assignment is urgent.
 
 **The Two Shadows Rule.** Only these two buttons are raised.
 

@@ -31,6 +31,7 @@
 
   let chatPage = $state<ReturnType<typeof Chat>>();
   let gymPage = $state<ReturnType<typeof Gym>>();
+  let sessionPanel = $state<ReturnType<typeof Session>>();
 
   loadAll();
   $effect(() => {
@@ -63,7 +64,7 @@
   </nav>
   <main bind:this={main}>
     <!-- Every page stays mounted so unsaved input survives switching pages. -->
-    <div hidden={page !== "Hari ini"}><Today openAssignments={() => open("Tugas")} /></div>
+    <div hidden={page !== "Hari ini"}><Today openAssignments={() => open("Tugas")} startAssignment={(t) => sessionPanel?.pick(t)} /></div>
     <div hidden={page !== "Tugas"}><Assignments /></div>
     <div hidden={page !== "Materi"}><Materials /></div>
     <div hidden={page !== "Presentasi"}><Presentation /></div>
@@ -74,7 +75,7 @@
     </div>
     <div hidden={page !== "Asisten"}><Chat bind:this={chatPage} /></div>
   </main>
-  <aside aria-label={page === "Gym" && !activeSession.value ? "Latihan gym" : "Sesi belajar"}><Session logSets={page === "Gym" ? gymPage?.fill : undefined} /></aside>
+  <aside aria-label={page === "Gym" && !activeSession.value ? "Latihan gym" : "Sesi belajar"}><Session bind:this={sessionPanel} logSets={page === "Gym" ? gymPage?.fill : undefined} /></aside>
 </div>
 
 <style>
