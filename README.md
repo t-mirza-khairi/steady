@@ -18,6 +18,16 @@ claude mcp add --scope user pelacak-belajar -- "$HOME/Kuliah/app/Steady.app/Cont
 
 Untuk mencoba dengan salinan data, tambahkan `--env STUDY_DIR=/folder/salinan` sebelum `--`. Data yang dibaca lewat MCP dikirim ke model yang memakainya.
 
+## Asisten
+
+Halaman Asisten di aplikasi menjalankan `claude -p`, jadi Claude Code harus terpasang dan sudah login (`claude auth login`). Tidak perlu API key, dan `ANTHROPIC_API_KEY` sengaja diabaikan. Claude hanya mendapat tool Steady, ditambah aturan dari `~/Kuliah/CLAUDE.md`. Tool baca langsung jalan, tool yang mengubah data selalu minta izin dulu. Pesan dan data yang dibaca dikirim ke Claude. Percakapan hilang dari layar saat aplikasi ditutup.
+
+Versi terminalnya:
+
+```bash
+"$HOME/Kuliah/app/Steady.app/Contents/MacOS/pelacak-belajar" --chat
+```
+
 ## File data
 
 | File | Isi |

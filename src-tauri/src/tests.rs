@@ -1,5 +1,5 @@
 //! Every test uses a copy of the data in a temporary folder, never ~/Kuliah.
-use crate::{records::*, review, commands, mcp, plan, assignments};
+use crate::{records::*, review, chat, commands, mcp, plan, assignments};
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 use serde_json::{json, Value};
 use std::fs;
@@ -274,4 +274,33 @@ fn mcp_answers_and_reports_errors() {
     assert!(mcp::handle(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
     assert_eq!(mcp::handle("rusak").unwrap()["error"]["code"], -32700);
     assert_eq!(mcp::handle(r#"{"jsonrpc":"2.0","id":3,"method":"server/discover"}"#).unwrap()["error"]["code"], -32601);
+}
+
+#[test]
+fn chat_asks_before_changing_data() {
+    let allowed = chat::read_only_tools();
+    assert!(allowed.contains(&"mcp__pelacak-belajar__today".to_string()));
+    assert!(!allowed.iter().any(|t| t.ends_with("add_assignment") || t.ends_with("discard_session")));
+
+    let request = json!({ "type": "control_request", "request_id": "r1", "request": {
+        "subtype": "can_use_tool", "tool_name": "mcp__pelacak-belajar__start_session", "input": { "category": "Rust" },
+    } });
+    let events = format!("{request}\n{}\n{}\n",
+        json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "Beres" }] } }),
+        json!({ "type": "result", "is_error": true, "result": "Kuota habis" }));
+    let chat = |typed: &str| {
+        let (mut screen, mut sent) = (Vec::new(), Vec::new());
+        chat::converse(typed.as_bytes(), &mut screen, &mut sent, events.as_bytes()).unwrap();
+        let sent: Vec<Value> = String::from_utf8(sent).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        (String::from_utf8(screen).unwrap(), sent)
+    };
+    let (screen, sent) = chat("mulai Rust\ny\n/keluar\n");
+    assert!(screen.contains("Memulai timer sesi belajar sekarang") && screen.contains("Kategori: \"Rust\"") && screen.contains("Beres") && screen.contains("Gagal: Kuota habis"));
+    assert_eq!(sent[0]["message"]["content"], "mulai Rust");
+    assert_eq!(sent[1]["response"]["request_id"], "r1");
+    assert_eq!(sent[1]["response"]["response"], json!({ "behavior": "allow", "updatedInput": { "category": "Rust" } }));
+    // Anything but a clear yes is a refusal, including the end of input.
+    for typed in ["mulai\nt\n", "mulai\n\n", "mulai\n"] {
+        assert_eq!(chat(typed).1[1]["response"]["response"]["behavior"], "deny");
+    }
 }

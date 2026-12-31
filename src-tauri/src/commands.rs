@@ -1,6 +1,6 @@
 //! Commands called by the frontend and the MCP server.
 use crate::files::{file_name, AppResult};
-use crate::{records, review, plan, assignments};
+use crate::{chat, records, review, plan, assignments};
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// STUDY_DIR lets the app run against a copy of the data.
-fn root() -> PathBuf {
+pub fn root() -> PathBuf {
     std::env::var_os("STUDY_DIR").map_or_else(|| "/Users/me/Kuliah".into(), PathBuf::from)
 }
 
@@ -181,10 +181,11 @@ pub fn save_review(form: review::ReviewForm) -> AppResult<()> {
 
 pub fn run() {
     tauri::Builder::default()
+        .manage(chat::Chat::default())
         .invoke_handler(tauri::generate_handler![
             today, list_assignments, add_assignment, update_assignment, mark_assignment, active_session, start_session, save_session,
             discard_session, hours_progress, on_time_progress, output_progress, list_scores, diagnostic_topics, add_scores,
-            todays_review, save_review
+            todays_review, save_review, chat::chat_send, chat::chat_answer, chat::chat_reset
         ])
         .run(tauri::generate_context!())
         .expect("aplikasi gagal dibuka");

@@ -4,9 +4,10 @@
   import Today from "./Today.svelte";
   import Progress from "./Progress.svelte";
   import Assignments from "./Assignments.svelte";
+  import Chat from "./Chat.svelte";
   import Icon from "./Icon.svelte";
 
-  const PAGES = { "Hari ini": "calendar", Tugas: "list", Progres: "chart", Evaluasi: "clipboard" } as const;
+  const PAGES = { "Hari ini": "calendar", Tugas: "list", Progres: "chart", Evaluasi: "clipboard", Asisten: "message" } as const;
   let page = $state<keyof typeof PAGES>("Hari ini");
 
   loadAll();
@@ -50,6 +51,7 @@
     <div hidden={page !== "Evaluasi"}>
       {#key today.value?.date}<Review />{/key}
     </div>
+    <div hidden={page !== "Asisten"}><Chat /></div>
   </main>
 </div>
 

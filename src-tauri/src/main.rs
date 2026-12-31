@@ -1,3 +1,4 @@
+mod chat;
 mod files;
 mod records;
 mod review;
@@ -11,6 +12,9 @@ mod tests;
 fn main() -> std::io::Result<()> {
     if std::env::args().any(|a| a == "--mcp") {
         return mcp::serve();
+    }
+    if std::env::args().any(|a| a == "--chat") {
+        return chat::run();
     }
     commands::run();
     Ok(())

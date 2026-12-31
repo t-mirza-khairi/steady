@@ -23,7 +23,7 @@ fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Va
     })
 }
 
-fn tools() -> Vec<Value> {
+pub fn tools() -> Vec<Value> {
     let text = |d: &str| json!({ "type": "string", "description": d });
     let date = |d: &str| json!({ "type": "string", "format": "date", "description": d });
     let count = |d: &str| json!({ "type": ["integer", "null"], "minimum": 0, "description": d });
@@ -43,11 +43,11 @@ fn tools() -> Vec<Value> {
             "course": text("Mata kuliah"), "name": text("Nama tugas"), "real_deadline": real_deadline, "first_step": first_step,
         })),
         tool("mark_assignment", "Menandai tugas selesai (tanggal hari ini) atau belum. Panggil list_assignments dulu.", false, json!({
-            "index": index, "line": line, "done": { "type": "boolean" },
+            "index": index, "line": line, "done": { "type": "boolean", "description": "Sudah selesai" },
         })),
         tool("active_session", "Sesi belajar yang sedang berjalan, atau null.", true, json!({})),
         tool("start_session", "Memulai timer sesi belajar sekarang.", false, json!({
-            "category": { "type": "string", "enum": CATEGORIES },
+            "category": { "type": "string", "enum": CATEGORIES, "description": "Kategori" },
         })),
         tool("save_session", "Mengakhiri sesi yang berjalan sekarang dan menyimpannya.", false, json!({
             "minutes": { "type": "integer", "minimum": 1, "description": "Menit belajar yang diakui pengguna, paling banyak lama timer berjalan" },

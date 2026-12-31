@@ -32,13 +32,14 @@ The app works directly on the owner's own study plan. The Markdown and CSV files
 - **Tugas:** assignments with their real deadline, personal deadline and first step.
 - **Progres:** hours against targets, weekly trend, on-time assignments, videos, Rust commits, and diagnostic and quiz scores.
 - **Evaluasi:** the weekly evaluation, which also chooses a normal or minimum week next. Once saved, it can only be changed by editing its file.
+- **Asisten:** chat with Claude about the study data. Every change needs the owner's approval first.
 - Files can be edited outside the app, which reloads them when its window regains focus.
 - From 18 January 2027, targets come from the weekly schedule in `../README.md`. Before that, the daily focus follows `../rencana-persiapan.md`.
 
 ## Capabilities and Constraints
 
 - **Plain files stay the data store.** Everything remains readable Markdown, CSV or JSON in `~/Kuliah`, editable without the app. Files are backed up to `data/backups/` before each change.
-- **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it.
+- **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it. The optional assistant (the Asisten page, or `--chat` in a terminal) is the exception: it runs the owner's own Claude Code, which needs internet and their Claude login.
 - **English code.** Code, comments, file names and folder names are in English. Names that mirror the owner's `~/Kuliah` files, such as `tugas.md` and `minggu/`, stay as they are.
 - **Indonesian interface.** Use the terms in `GLOSSARY.md`, and respect its "Avoid" entries.
 - Categories are fixed: Matematika, Laporan, Teori lain, Rust, Video.
