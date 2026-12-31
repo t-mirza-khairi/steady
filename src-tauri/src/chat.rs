@@ -241,6 +241,7 @@ pub fn read_only_tools() -> Vec<String> {
 fn warning(tool: &str) -> Option<&'static str> {
     Some(match tool {
         "discard_session" => "Sesi yang sedang berjalan dibuang dan menitnya tidak tercatat. Ini tidak bisa dibatalkan.",
+        "delete_assignment" => "Tugas ini dihapus dari tugas.md. Salinan file sebelumnya ada di data/backups.",
         "delete_gym_program" => "Program ini dan semua targetnya dihapus. Catatan set tetap ada.",
         "rename_exercise" => "Nama berubah di semua catatan set dan program. Kalau nama baru sudah dipakai, riwayat keduanya digabung dan tidak bisa dipisah lagi.",
         "delete_category" => "Kategori ini dihapus dari pilihan.",
