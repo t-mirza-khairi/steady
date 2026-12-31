@@ -55,7 +55,7 @@
     if (withVideo) {
       busy = true;
       try {
-        recorder = await record(target);
+        recorder = await record(target, lost);
       } catch (e) {
         error = cameraError(e);
       }
@@ -65,14 +65,23 @@
     clock.now = startedAt = Date.now();
     focusNext("button");
   }
+  function lost() {
+    if (!recorder || seconds) return;
+    stop();
+    error = "Kamera atau mikrofon terputus, jadi latihan dihentikan di sini.";
+  }
   async function stop() {
     seconds = Math.max(1, Math.round((Date.now() - startedAt!) / 1000));
     focusNext("input");
     if (!recorder) return;
     busy = true;
-    const result = await recorder.stop();
+    try {
+      const result = await recorder.stop();
+      recording = { ...result, url: URL.createObjectURL(result.video) };
+    } catch (e) {
+      error = `Rekaman gagal, tapi latihannya masih bisa disimpan: ${e}`;
+    }
     recorder = undefined;
-    recording = { ...result, url: URL.createObjectURL(result.video) };
     busy = false;
   }
   async function analyze() {
@@ -172,7 +181,7 @@
               <div class="row">
                 <button type="button" disabled={analyzing || busy} onclick={analyze}>{feedback ? "Analisa lagi" : "Analisa"}</button>
                 <p class="small muted" role="status">
-                  {analyzing ? "Menganalisis rekaman. Kamu tetap bisa menonton atau menyimpan." : `Suara dan ${recording.frames.length} gambar diam dikirim ke Google lewat Antigravity. Videonya tidak.`}
+                  {analyzing ? "Menganalisis rekaman. Kalau latihan disimpan sekarang, masukannya tidak muncul." : `Suara, ${recording.frames.length} gambar diam, dan keterangan latihan dikirim ke Google lewat Antigravity. Videonya tidak.`}
                 </p>
               </div>
               {#if feedbackError}<p class="alert" role="alert">{feedbackError}</p>{/if}

@@ -1,4 +1,5 @@
 import type { Attachment } from "./attachment";
+import { formatClock } from "./data.svelte";
 
 export interface Recording {
   video: Blob;
@@ -21,7 +22,7 @@ const TRAF = 0x74726166;
 const TRUN = 0x7472756e;
 
 /** WebKit often gives the last frame a negative length, which players read as 82 days. Makes such frames one tick long. */
-export function repairDurations(file: ArrayBuffer) {
+function repairDurations(file: ArrayBuffer) {
   const view = new DataView(file);
   for (const moof of boxes(view, 0, file.byteLength)) {
     if (moof.type !== MOOF) continue;
@@ -57,8 +58,9 @@ function capture(stream: MediaStream, options: MediaRecorderOptions) {
   };
 }
 
-/** Starts the camera and microphone. The sound is also recorded on its own, because only that goes to the AI. */
-export async function record(targetMinutes: number) {
+/** Starts the camera and microphone. The sound is also recorded on its own, because only that goes to the AI.
+ * `lost` is called when the camera or microphone disconnects. */
+export async function record(targetMinutes: number, lost: () => void) {
   // Missing altogether when Info.plist has no camera and microphone texts.
   if (!navigator.mediaDevices) throw "Kamera tidak tersedia di Steady ini.";
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: true });
@@ -80,20 +82,23 @@ export async function record(targetMinutes: number) {
     const takeFrame = () => {
       const s = Math.round((Date.now() - start) / 1000);
       canvas.getContext("2d")!.drawImage(screen, 0, 0, canvas.width, canvas.height);
-      const name = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-      frames.push({ kind: "image", name, data: canvas.toDataURL("image/jpeg", 0.7).split(",")[1] });
+      frames.push({ kind: "image", name: formatClock(s), data: canvas.toDataURL("image/jpeg", 0.7).split(",")[1] });
     };
     // Twelve frames when the target is met.
     const timer = setInterval(takeFrame, targetMinutes * 5000);
+    for (const t of stream.getTracks()) t.onended = lost;
 
     return {
       stream,
       async stop(): Promise<Recording> {
         clearInterval(timer);
-        takeFrame();
-        const [video, audio] = await Promise.all([stopVideo(), stopAudio()]);
-        release();
-        return { video, audio, frames };
+        try {
+          takeFrame();
+          const [video, audio] = await Promise.all([stopVideo(), stopAudio()]);
+          return { video, audio, frames };
+        } finally {
+          release();
+        }
       },
     };
   } catch (e) {

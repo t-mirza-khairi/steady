@@ -292,7 +292,7 @@ pub fn save_practice_video(request: tauri::ipc::Request<'_>) -> AppResult<()> {
 }
 
 #[tauri::command(async)]
-pub fn analyze_practice(recording: presentations::Recording) -> AppResult<presentations::Feedback> {
+pub fn analyze_practice(recording: presentations::RecordedPractice) -> AppResult<presentations::Feedback> {
     presentations::analyze(recording)
 }
 

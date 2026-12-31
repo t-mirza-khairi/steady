@@ -7,7 +7,7 @@
   <key>CFBundleLocalizations</key>
   <array><string>id</string></array>
   <key>NSCameraUsageDescription</key>
-  <string>Steady merekam video latihan presentasi. Video hanya disimpan di folder belajarmu.</string>
+  <string>Steady merekam video latihan presentasi. Video hanya disimpan di folder belajarmu. Beberapa gambar diam dikirim ke Google kalau kamu menekan Analisa.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Steady merekam suara latihan presentasi. Suara hanya dikirim ke Google kalau kamu menekan Analisa.</string>
 </dict>

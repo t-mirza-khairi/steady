@@ -42,7 +42,7 @@ Versi terminalnya, yang selalu mulai dengan model bawaan Claude:
 
 ## Rekaman latihan presentasi
 
-Kalau "Rekam video" dicentang, kamera dan mikrofon merekam selama latihan. macOS meminta izin saat pertama kali dipakai. Setelah "Selesai bicara", videonya bisa diputar. "Simpan latihan" juga menyimpan videonya di `video/`, sekitar 110 MB untuk 10 menit, dan "Buang latihan" membuang keduanya. Menghapus latihan dari riwayat tidak menghapus videonya; hapus filenya di Finder.
+Kalau "Rekam video" dicentang, kamera dan mikrofon merekam selama latihan. macOS meminta izin saat pertama kali dipakai. Setelah "Selesai bicara", videonya bisa diputar. "Simpan latihan" juga menyimpan videonya di `video/`, sekitar 110 MB untuk 10 menit, dan "Buang latihan" membuang keduanya, kecuali videonya sudah telanjur tersimpan saat penyimpanan latihannya gagal. Menghapus latihan dari riwayat tidak menghapus videonya; hapus filenya di Finder.
 
 Tombol Analisa mengirim suara latihan, beberapa gambar diam (sekitar 12 kalau targetnya tercapai), topik, fokus, dan durasinya ke Google lewat Antigravity (`agy`). Videonya tidak dikirim, dan tanpa tombol itu tidak ada yang dikirim. Di sini Antigravity tidak mendapat tool Steady atau aturan dari `~/Kuliah/CLAUDE.md`. Yang dipakai model bawaan `agy`, dan model itu harus bisa menerima suara, misalnya Gemini. Masukannya hilang setelah latihan disimpan; yang tercatat hanya satu hal yang diperbaiki. Gerakan tangan dan slide tidak bisa dinilai dari gambar diam.
 

@@ -113,7 +113,7 @@ Baris terakhir harus berbunyi \"{FIX} \" diikuti satu hal terpenting untuk latih
 
 /// A practice that was just recorded. `audio` is MP4 in base64, and every frame is named after its time.
 #[derive(Deserialize)]
-pub struct Recording {
+pub struct RecordedPractice {
     topic: String,
     focus: String,
     target_minutes: u32,
@@ -143,7 +143,7 @@ pub fn parse_feedback(answer: &str) -> AppResult<Feedback> {
 }
 
 /// Sends the sound and still frames to Antigravity (Google), never the video itself.
-pub fn analyze(r: Recording) -> AppResult<Feedback> {
+pub fn analyze(r: RecordedPractice) -> AppResult<Feedback> {
     let details = format!(
         "Topik: {}\nFokus latihan: {}\nTarget: {} menit\nLama bicara: {} menit {} detik\nAlur yang diharapkan: masalah, ide utama, satu contoh, kesimpulan",
         r.topic, r.focus, r.target_minutes, r.seconds / 60, r.seconds % 60,
@@ -153,5 +153,5 @@ pub fn analyze(r: Recording) -> AppResult<Feedback> {
         Value::Array(blocks) => message.extend(blocks),
         text => message.push(json!({ "type": "text", "text": text })),
     }
-    parse_feedback(&chat::ask_antigravity("pelatih", &coach(), message.into())?)
+    parse_feedback(&chat::ask_antigravity("coach", &coach(), message.into())?)
 }
