@@ -8,6 +8,10 @@ Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap di fold
 - `npm test`: tes inti data, memakai salinan di `src-tauri/sample-data/`
 - Mencoba dengan salinan data: `open --env STUDY_DIR=/folder/salinan "Steady.app"`
 
+## Pintasan
+
+Cmd+1 sampai Cmd+8 membuka halaman sesuai urutan navigasi, dari Hari ini sampai Asisten.
+
 ## Buka otomatis
 
 `~/Library/LaunchAgents/id.kuliah.pelacakbelajar.plist` membuka Steady di belakang saat masuk ke Mac, supaya notifikasi hariannya jalan. Untuk mematikannya, hapus file itu.

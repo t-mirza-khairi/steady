@@ -29,6 +29,17 @@
     if (next === "Asisten") chatPage?.opened();
   }
 
+  /** Cmd+1 to Cmd+8 open the pages in navigation order. */
+  async function shortcut(e: KeyboardEvent) {
+    const next = (Object.keys(PAGES) as (keyof typeof PAGES)[])[Number(e.key) - 1];
+    if (!next || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    if (next === page) return;
+    await open(next);
+    // The focused control may be on the page that is now hidden.
+    main.focus({ preventScroll: true });
+  }
+
   let chatPage = $state<ReturnType<typeof Chat>>();
   let gymPage = $state<ReturnType<typeof Gym>>();
   let sessionPanel = $state<ReturnType<typeof Session>>();
@@ -45,7 +56,7 @@
 </script>
 
 <!-- Reload when the window regains focus, because files can be edited outside the app. -->
-<svelte:window onfocus={loadAll} />
+<svelte:window onfocus={loadAll} onkeydown={shortcut} />
 
 <div class={["shell", { home: page === "Hari ini" }]} bind:this={shell}>
   <nav aria-label="Halaman">
@@ -53,8 +64,8 @@
       <path d="M16 3 2.5 9 16 15l13.5-6z" fill="var(--accent)" /><path d="M7.5 13v6l8.5 4 8.5-4v-6L16 17z" fill="var(--leaf)" /><path d="M28 10v8" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" />
       <path d="m6 20.5-3.5 2L16 29l13.5-6.5-3.5-2L16 25.2z" fill="#b9d25a" />
     </svg>
-    {#each Object.entries(PAGES) as [p, icon] (p)}
-      <button class="link" aria-label={p} aria-current={page === p ? "page" : undefined} onclick={() => open(p as keyof typeof PAGES)}><Icon name={icon} size={22} /></button>
+    {#each Object.entries(PAGES) as [p, icon], i (p)}
+      <button class="link" aria-label={p} aria-keyshortcuts="Meta+{i + 1}" aria-current={page === p ? "page" : undefined} onclick={() => open(p as keyof typeof PAGES)}><Icon name={icon} size={22} /></button>
     {/each}
     {#if activeSession.value}
       <button class="running numeric" aria-label="Kembali ke sesi {activeSession.value.category}" onclick={() => open("Hari ini")}>
@@ -62,7 +73,7 @@
       </button>
     {/if}
   </nav>
-  <main bind:this={main}>
+  <main bind:this={main} tabindex="-1">
     <!-- Every page stays mounted so unsaved input survives switching pages. -->
     <div hidden={page !== "Hari ini"}><Today openAssignments={() => open("Tugas")} startAssignment={(t) => sessionPanel?.pick(t)} /></div>
     <div hidden={page !== "Tugas"}><Assignments /></div>
@@ -95,6 +106,7 @@
   .link:hover::after, .link:focus-visible::after { opacity: 1; }
   .running { display: none; margin-top: auto; padding: 4px 6px; border-color: var(--accent); font-size: 12px; font-weight: 600; }
   main { overflow-y: auto; padding: 28px 36px 40px; }
+  main:focus { outline: none; }
   main > div { max-width: 900px; margin: 0 auto; }
   aside { overflow-y: auto; }
   @media (max-width: 940px) {

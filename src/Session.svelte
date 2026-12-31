@@ -23,7 +23,7 @@
   let chosen = $state("");
   /** Name of the category being added, or undefined while the picker is shown. */
   let newCategory = $state<string>();
-  let controls = $state<HTMLElement>();
+  let step = $state<HTMLElement>();
   let error = $state("");
   let busy = $state(false);
   let stoppedAt = $state<number>();
@@ -61,6 +61,11 @@
   const nextExercise = $derived(program?.exercises.find((e) => !isLogged(e)));
   const weight = (e: PlannedExercise) => (e.next ? `, ${e.next.weight_kg ? formatKg(e.next.weight_kg) : "tanpa beban"}` : "");
 
+  /** Moves the keyboard to the next thing to do, because the control just used is gone or was disabled. */
+  const focusNext = async (selector = "button.primary") => {
+    await tick();
+    step?.querySelector<HTMLElement>(selector)?.focus();
+  };
   async function run(command: string, args = {}) {
     busy = true;
     error = await runCommand(command, args);
@@ -72,6 +77,7 @@
     assignmentSession = picked && "new";
     const ok = await run("start_session", { category });
     if (assignmentSession) assignmentSession = ok ? activeSession.value?.start : undefined;
+    focusNext();
   }
   /** Shows an assignment's first step here, so its category can be checked before starting. */
   export function pick(t?: Assignment) {
@@ -82,11 +88,10 @@
     stoppedAt = assignment = undefined;
   }
   /** Swaps the picker and the name field, and keeps the keyboard on whichever is shown. */
-  async function nameCategory(name?: string) {
+  function nameCategory(name?: string) {
     newCategory = name;
     error = "";
-    await tick();
-    controls?.querySelector<HTMLElement>("input, select")?.focus();
+    return focusNext("input, select");
   }
   async function addCategory(e: SubmitEvent) {
     e.preventDefault();
@@ -97,19 +102,29 @@
   function stop() {
     stoppedAt = Date.now();
     minutes = roundedMinutes;
+    focusNext("input");
+  }
+  function resume() {
+    stoppedAt = undefined;
+    focusNext();
   }
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (await run("save_session", { end: new Date(stoppedAt!).toISOString(), minutes })) ended();
+    focusNext();
   }
   async function discard() {
     if (await run("discard_session")) ended();
+    focusNext();
   }
 </script>
 
+<!-- Focus moves on to the next button, so holding Enter would start, stop and save in one go. -->
+<svelte:window onkeydown={(e) => e.repeat && e.key === "Enter" && step?.contains(e.target as Node) && e.preventDefault()} />
+
 <div class="session">
   <svg class="stars" aria-hidden="true">{#each STARS as [x, y, r], i (i)}<circle cx="{x}%" cy="{y}%" {r} />{/each}</svg>
-  <div class="step">
+  <div class="step" bind:this={step}>
     <svg class="emblem" width="60" height="60" viewBox="0 0 60 60" aria-hidden="true">
       <circle cx="30" cy="30" r="30" fill="#cfe9f5" />
       {#if training}
@@ -153,7 +168,7 @@
           <p class="small">Kurangi menitnya kalau tadi ada jeda atau lupa mematikan timer.</p>
           <button class="primary" disabled={busy}>Simpan sesi</button>
           <div class="pair">
-            <button type="button" class="quiet" onclick={() => (stoppedAt = undefined)}>Lanjut belajar</button>
+            <button type="button" class="quiet" onclick={resume}>Lanjut belajar</button>
             <ConfirmButton label="Buang sesi" confirm="Ya, buang {formatMinutes(roundedMinutes)}" disabled={busy} onconfirm={discard} />
           </div>
         </form>
@@ -166,7 +181,7 @@
         <p class="small">{picked ? `Langkah ${picked.first_step ? "pertama" : "umum"} untuk ${picked.name}` : "Langkah pertama, 5 menit"}</p>
       </div>
       {#if categories.error}<p class="alert" role="alert">{categories.error}</p>{/if}
-      <div class="controls" bind:this={controls}>
+      <div class="controls">
         {#if newCategory === undefined}
           <span class="select">
             <select aria-label="Kategori" value={category} onchange={(e) => (e.currentTarget.value ? (chosen = e.currentTarget.value) : nameCategory(""))}>
