@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Asks once before doing something that cannot be undone. `confirm` says what is lost, `name` tells buttons with the same label apart.
+  /** Asks once before doing something that cannot be undone. `confirm` says what is lost or left empty, `name` tells buttons with the same label apart.
    *  `primary` is for saving the form around it, which must be valid first. */
   let { label, name, confirm, primary = false, disabled = false, onconfirm }: {
     label: string; name?: string; confirm: string; primary?: boolean; disabled?: boolean; onconfirm: () => unknown;

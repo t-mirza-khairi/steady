@@ -26,7 +26,7 @@
     hours: recorded,
     ...changed,
   });
-  const empty = $derived(Object.values(form).filter((v) => v == null || (typeof v === "string" && !v.trim())).length);
+  const emptyCount = $derived(Object.values(form).filter((v) => v == null || (typeof v === "string" && !v.trim())).length);
 
   /** What the template holds where a question was not answered. */
   const EMPTY = /^(ada \/ tidak\. [^:]+:|_ dari _|_ kali)$/;
@@ -124,9 +124,9 @@
 
       <div class="stack">
         {#if error}<p class="alert" role="alert">{error}</p>{/if}
-        <p class="small muted">Setelah disimpan, evaluasi tidak bisa diubah dari aplikasi.</p>
-        <div class="row">
-          <ConfirmButton primary label="Simpan evaluasi" confirm="Ya, simpan{empty ? ` dengan ${empty} kolom kosong` : ""}" onconfirm={save} />
+        <p class="small muted" id="review-final">Setelah disimpan, evaluasi tidak bisa diubah dari aplikasi.</p>
+        <div class="row" role="group" aria-labelledby="review-final">
+          <ConfirmButton primary label="Simpan evaluasi" confirm="Ya, simpan{emptyCount ? ` dengan ${emptyCount} kolom kosong` : ""}" onconfirm={save} />
         </div>
       </div>
     </form>
