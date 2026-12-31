@@ -35,7 +35,7 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 - **Gym:** sets with weight and reps, the latest and best sets per exercise, programs with a target and the next weight per exercise, training days against a weekly target, and body weight. Line charts show the best set per training day and body weight. Entered on the Mac after training, and never counted as study time.
 - **Progres:** hours against targets, weekly trend, on-time assignments, videos, Rust commits, and diagnostic and quiz scores.
 - **Evaluasi:** the weekly evaluation, which also chooses a normal or minimum week next. Once saved, it can only be changed by editing its file.
-- **Asisten:** chat with Claude about the study data and attached images, PDFs or text files. When Claude's usage limit is reached, Antigravity continues the chat. Every change needs the owner's approval first.
+- **Asisten:** chat with Claude about the study data and attached images, PDFs or text files. The owner picks a Claude or Antigravity model and can switch mid-chat. When Claude's usage limit is reached, Antigravity continues the chat. Every change needs the owner's approval first.
 - **Notifications**, while the app is open: once a day at 18.30 (Sunday 08.30) when English practice, lab data, an urgent assignment, the weekly gym target, body weight or the weekly review is still open; when studying starts; and when the timer runs past the day's planned minutes, then every hour.
 - Files can be edited outside the app, which reloads them when its window regains focus.
 - From 18 January 2027, targets come from the weekly schedule in `../README.md`. Before that, the daily focus follows `../rencana-persiapan.md`.
@@ -43,7 +43,7 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 ## Capabilities and Constraints
 
 - **Plans stay plain text, records go in one database.** Assignments, reviews and the schedule are Markdown in `~/Kuliah`, editable without the app. Records are in `data/steady.db`, so every one of them must be correctable in the app and over MCP. The database is backed up to `data/backups/` before the first change of each day, and `tugas.md` before every change.
-- **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it. The optional assistant (the Asisten page, or `--chat` in a terminal) is the exception: it runs the owner's own Claude Code, which needs internet and their Claude login, and falls back to their own Antigravity CLI and Google login at Claude's usage limit.
+- **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it. The optional assistant (the Asisten page, or `--chat` in a terminal) is the exception: it runs the owner's own Claude Code, which needs internet and their Claude login, or their own Antigravity CLI and Google login when they pick one of its models or reach Claude's usage limit.
 - **English code.** Code, comments, file names and folder names are in English. Names that mirror the owner's `~/Kuliah` files, such as `tugas.md` and `minggu/`, stay as they are.
 - **Indonesian interface.** Use the terms in `GLOSSARY.md`, and respect its "Avoid" entries.
 - Built-in categories: Matematika, Laporan, Teori lain, Rust, Video. The owner can add more; those have no targets.

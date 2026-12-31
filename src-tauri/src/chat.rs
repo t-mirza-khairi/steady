@@ -1,6 +1,6 @@
 //! Chat with Claude, in the app window or in a terminal (`pelacak-belajar --chat`). Claude Code runs
 //! the agent loop and owns the login; this file passes messages along and asks before a tool changes data.
-//! When Claude's usage limit is reached, the Antigravity CLI takes over the chat.
+//! The Antigravity CLI answers instead when the user picks one of its models or Claude's usage limit is reached.
 use crate::files::AppResult;
 use crate::{commands, files, mcp};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,10 @@ const PREFIX: &str = "mcp__pelacak-belajar__";
 const ANTIGRAVITY_PREFIX: &str = "mcp_pelacak-belajar_";
 /// Arguments Antigravity adds to every tool for its own interface.
 const ANTIGRAVITY_ARGUMENTS: [&str; 4] = ["toolSummary", "toolAction", "explanation", "waitForPreviousTools"];
+
+/// A model is "claude:<name>" or "antigravity:<name>". Without a name, the CLI uses its own default.
+const CLAUDE_MODEL: &str = "claude:";
+const ANTIGRAVITY_MODEL: &str = "antigravity:";
 
 const HANDED_OVER: &str = "Limit Claude habis. Antigravity (Google) melanjutkan percakapan ini.";
 
@@ -145,7 +149,15 @@ fn spawn(command: &mut Command, agent: Agent, missing: String) -> Result<Started
     Ok((process, link, from))
 }
 
-fn start_claude(format: &str) -> Result<Started> {
+fn start(model: &str, format: &str) -> Result<Started> {
+    match (model.strip_prefix(CLAUDE_MODEL), model.strip_prefix(ANTIGRAVITY_MODEL)) {
+        (Some(name), _) => start_claude(name, format),
+        (_, Some(name)) => start_antigravity(name, format),
+        _ => Err(Error::other(format!("Model {model:?} tidak dikenal."))),
+    }
+}
+
+fn start_claude(model: &str, format: &str) -> Result<Started> {
     let root = commands::root();
     let config = json!({ "mcpServers": { SERVER: {
         "command": std::env::current_exe()?, "args": ["--mcp"], "env": { "STUDY_DIR": root },
@@ -162,11 +174,14 @@ fn start_claude(format: &str) -> Result<Started> {
         .env_remove("ANTHROPIC_API_KEY")
         .env_remove("ANTHROPIC_AUTH_TOKEN")
         .current_dir(&root);
+    if !model.is_empty() {
+        claude.args(["--model", model]);
+    }
     spawn(&mut claude, CLAUDE, format!("Claude Code atau folder {} tidak ditemukan.", root.display()))
 }
 
 /// Starts the Antigravity CLI over the Agent Client Protocol and opens a session.
-fn start_antigravity(format: &str) -> Result<Started> {
+fn start_antigravity(model: &str, format: &str) -> Result<Started> {
     let root = commands::root();
     // Its own folder, so the agent file stays out of the user's study folder.
     let folder = std::env::temp_dir().join(format!("steady-antigravity-{}", std::process::id()));
@@ -182,7 +197,7 @@ fn start_antigravity(format: &str) -> Result<Started> {
     agy.args(["acp", "--agent", "steady"]).env_remove("GEMINI_API_KEY").current_dir(&folder);
     let agent = Agent::Antigravity { session: String::new(), text: String::new() };
     let (mut process, mut link, mut from) = spawn(&mut agy, agent, "Antigravity CLI (agy) tidak ditemukan.".into())?;
-    let opened = link.open_session(&mut from, &folder, &root);
+    let opened = link.open_session(&mut from, &folder, &root, model);
     if let Err(e) = opened {
         end(&mut process);
         return Err(e);
@@ -345,7 +360,7 @@ impl<W: Write> Link<W> {
         Link { to, agent, history: String::new(), last: Value::Null }
     }
 
-    fn open_session(&mut self, from: &mut impl BufRead, folder: &Path, root: &Path) -> Result<()> {
+    fn open_session(&mut self, from: &mut impl BufRead, folder: &Path, root: &Path, model: &str) -> Result<()> {
         let mut call = |id: u32, method: &str, params: Value| -> Result<Value> {
             send(&mut self.to, json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
             for line in from.by_ref().lines() {
@@ -370,32 +385,41 @@ impl<W: Write> Link<W> {
             "_meta": { "antigravity": { "eagerMcpServers": [SERVER] } },
         }))?;
         let id = opened["sessionId"].as_str().ok_or_else(|| Error::other("Antigravity tidak membuka percakapan."))?;
+        if !model.is_empty() {
+            call(4, "session/set_model", json!({ "sessionId": id, "modelId": model }))?;
+        }
         self.agent = Agent::Antigravity { session: id.into(), text: String::new() };
         Ok(())
     }
 
     fn send_message(&mut self, content: Value) -> Result<()> {
+        self.record(content);
+        self.prompt(self.last.clone())
+    }
+
+    /// Adds the user's message to the chat without sending it.
+    pub fn record(&mut self, content: Value) {
         let text = match &content {
             Value::String(text) => text.clone(),
             _ => content.as_array().into_iter().flatten().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
         };
         self.history += &format!("Pengguna: {text}\n\n");
-        match &self.agent {
-            Agent::Claude { .. } => send(&mut self.to, json!({ "type": "user", "message": { "role": "user", "content": content } }))?,
-            Agent::Antigravity { .. } => self.prompt(acp_content(&content))?,
-        }
         self.last = content;
-        Ok(())
     }
 
-    fn prompt(&mut self, content: Vec<Value>) -> Result<()> {
-        let Agent::Antigravity { session, .. } = &self.agent else { return Ok(()) };
-        let params = json!({ "sessionId": session, "prompt": content });
-        send(&mut self.to, json!({ "jsonrpc": "2.0", "id": PROMPT_ID, "method": "session/prompt", "params": params }))
+    fn prompt(&mut self, content: Value) -> Result<()> {
+        let message = match &self.agent {
+            Agent::Claude { .. } => json!({ "type": "user", "message": { "role": "user", "content": content } }),
+            Agent::Antigravity { session, .. } => json!({
+                "jsonrpc": "2.0", "id": PROMPT_ID, "method": "session/prompt",
+                "params": { "sessionId": session, "prompt": acp_content(&content) },
+            }),
+        };
+        send(&mut self.to, message)
     }
 
-    /// Answers the last message of a chat that `old` could not finish.
-    fn take_over<O>(&mut self, old: &mut Link<O>) -> Result<()> {
+    /// Answers the last message of the chat that `old` had.
+    pub fn take_over<O>(&mut self, old: &mut Link<O>) -> Result<()> {
         self.history = std::mem::take(&mut old.history);
         self.last = old.last.take();
         let history = format!(
@@ -403,8 +427,11 @@ impl<W: Write> Link<W> {
             self.history,
         );
         let mut content = vec![json!({ "type": "text", "text": history })];
-        content.extend(acp_content(&self.last));
-        self.prompt(content)
+        match &self.last {
+            Value::Array(blocks) => content.extend(blocks.iter().cloned()),
+            text => content.push(json!({ "type": "text", "text": text })),
+        }
+        self.prompt(content.into())
     }
 
     fn send_answer(&mut self, id: &str, input: &Value, allow: bool) -> Result<()> {
@@ -549,6 +576,7 @@ fn acp_content(content: &Value) -> Vec<Value> {
 struct Running {
     process: Child,
     link: Link<ChildStdin>,
+    model: String,
     /// The user stopped the current answer, so no other assistant may continue it.
     stopped: bool,
 }
@@ -588,7 +616,7 @@ fn forward(app: AppHandle, mut id: u32, from: BufReader<ChildStdout>) {
         let Some(reason) = limit else { continue };
 
         // Starting takes seconds, so the chat stays unlocked and can be stopped or reset meanwhile.
-        let started = start_antigravity(WINDOW_FORMAT);
+        let started = start_antigravity("", WINDOW_FORMAT);
         let mut running = chat.0.lock().unwrap();
         let current = running.as_mut().filter(|r| r.process.id() == id);
         let failure = match (started, current) {
@@ -596,7 +624,7 @@ fn forward(app: AppHandle, mut id: u32, from: BufReader<ChildStdout>) {
                 // A failed write means the process is gone, which the next read reports.
                 let _ = link.take_over(&mut r.link);
                 id = process.id();
-                stop(running.replace(Running { process, link, stopped: false }));
+                stop(running.replace(Running { process, link, model: ANTIGRAVITY_MODEL.into(), stopped: false }));
                 lines = from.lines();
                 let _ = app.emit("chat", Event::Note { text: HANDED_OVER });
                 continue;
@@ -633,21 +661,37 @@ fn deliver(running: &mut Option<Running>, write: impl FnOnce(&mut Running) -> Re
     })
 }
 
-/// Returns whether this message started a new assistant, which remembers nothing from before.
+/// Antigravity's models as (model, name).
 #[tauri::command(async)]
-pub fn chat_send(app: AppHandle, chat: State<Chat>, text: String, files: Vec<Attachment>) -> AppResult<bool> {
+pub fn chat_models() -> AppResult<Vec<(String, String)>> {
+    let output = command("agy").arg("models").env_remove("GEMINI_API_KEY").stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+    Ok(parse_models(&String::from_utf8_lossy(&output.stdout)))
+}
+
+pub fn parse_models(list: &str) -> Vec<(String, String)> {
+    list.lines().filter_map(|l| l.split_once('\t')).map(|(id, name)| (format!("{ANTIGRAVITY_MODEL}{id}"), name.trim().into())).collect()
+}
+
+/// Returns whether this message started a new assistant, which remembers nothing from before.
+/// Another `model` than the last one gets the chat so far as text.
+#[tauri::command(async)]
+pub fn chat_send(app: AppHandle, chat: State<Chat>, text: String, files: Vec<Attachment>, model: String) -> AppResult<bool> {
     let content = content(&text, &files);
     let mut running = chat.0.lock().unwrap();
     let is_new = running.is_none();
-    if is_new {
-        let (process, link, from) = start_claude(WINDOW_FORMAT).map_err(|e| e.to_string())?;
+    let mut old = None;
+    if running.as_ref().is_none_or(|r| r.model != model) {
+        let (process, link, from) = start(&model, WINDOW_FORMAT).map_err(|e| e.to_string())?;
         let id = process.id();
-        *running = Some(Running { process, link, stopped: false });
+        old = running.replace(Running { process, link, model, stopped: false });
         std::thread::spawn(move || forward(app, id, from));
     }
     deliver(&mut running, |r| {
         r.stopped = false;
-        r.link.send_message(content)
+        let Some(mut old) = old else { return r.link.send_message(content) };
+        end(&mut old.process);
+        old.link.record(content);
+        r.link.take_over(&mut old.link)
     })?;
     Ok(is_new)
 }
@@ -674,11 +718,11 @@ pub fn chat_reset(chat: State<Chat>) {
 // Terminal
 
 pub fn run() -> Result<()> {
-    let (mut claude, link, from) = start_claude(TERMINAL_FORMAT)?;
+    let (mut claude, link, from) = start_claude("", TERMINAL_FORMAT)?;
     let mut antigravity = None;
     println!("Steady chat. Ketik /keluar untuk selesai.");
     let result = converse(std::io::stdin().lock(), std::io::stdout(), link, from, || {
-        let (process, link, from) = start_antigravity(TERMINAL_FORMAT)?;
+        let (process, link, from) = start_antigravity("", TERMINAL_FORMAT)?;
         antigravity = Some(process);
         Ok((link, from))
     });

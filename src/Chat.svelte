@@ -15,7 +15,14 @@
 
   const BOLD = /\*\*(\S(?:.*?\S)?)\*\*/s;
 
+  const CLAUDE_MODELS = [["claude:", "Claude (bawaan)"], ["claude:fable", "Claude Fable"], ["claude:opus", "Claude Opus"], ["claude:sonnet", "Claude Sonnet"], ["claude:haiku", "Claude Haiku"]];
+  const ANTIGRAVITY = "antigravity:";
+
   let items = $state<Item[]>([]);
+  let model = $state(CLAUDE_MODELS[0][0]);
+  let antigravityModels = $state.raw([[ANTIGRAVITY, "Antigravity (bawaan)"]]);
+  /** The model that got the last message. */
+  let current: string;
   let draft = $state("");
   let files = $state.raw<Attachment[]>([]);
   let fileErrors = $state<string[]>([]);
@@ -52,6 +59,8 @@
   export function opened() {
     if (unseen !== undefined) log.children[unseen]?.scrollIntoView();
     unseen = undefined;
+    // Without the list, Antigravity's default can still be picked; sending then reports what is wrong.
+    if (antigravityModels.length === 1) invoke<string[][]>("chat_models").then((list) => (antigravityModels = [antigravityModels[0], ...list])).catch(() => {});
   }
 
   function finish() {
@@ -101,6 +110,8 @@
 
   $effect(() => {
     const listening = listen<ChatEvent>("chat", ({ payload }) => {
+      // The only note says that Antigravity took over at Claude's limit.
+      if (payload.type === "note") model = current = ANTIGRAVITY;
       if (payload.type !== "end") return add(payload);
       if (payload.stopped) takeBack(items.length - 1);
       if (stopping && payload.error && !payload.stopped) {
@@ -118,6 +129,7 @@
     const text = draft.trim();
     if ((!text && !files.length) || busy || reading) return;
     const sent = files;
+    const chosen = model;
     busy = true;
     draft = "";
     files = [];
@@ -126,11 +138,17 @@
     add({ type: "user", text, files: sent }, true);
     focusField();
     try {
-      const isNew = await invoke<boolean>("chat_send", { text, files: sent });
+      const isNew = await invoke<boolean>("chat_send", { text, files: sent, model: chosen });
       if (isNew && items[index]?.type === "user" && items.slice(0, index).some((i) => i.type !== "error")) {
         items.splice(index, 0, { type: "restart", text: "Percakapan dimulai ulang. Asisten tidak ingat pesan di atas." });
         reveal();
+      } else if (!isNew && chosen !== current && items[index]?.type === "user") {
+        const name = [...CLAUDE_MODELS, ...antigravityModels].find(([value]) => value === chosen)![1];
+        const lost = items.slice(0, index).some((i) => i.type === "user" && i.files.length);
+        items.splice(index, 0, { type: "note", text: `Dilanjutkan dengan ${name}.${lost ? " Lampiran sebelumnya tidak ikut, jadi lampirkan lagi kalau masih perlu." : ""}` });
+        reveal();
       }
+      current = chosen;
     } catch (error) {
       takeBack(index);
       fail(error);
@@ -243,7 +261,7 @@
         <p class={["small", "muted", item.type]}>{item.text}</p>
       {/if}
     {:else}
-      <p class="muted intro">Tanya soal jadwal, tugas, atau progresmu. Setiap perubahan data minta izinmu dulu. Pesan, file yang kamu lampirkan, dan data yang dibaca dikirim ke Claude, atau ke Antigravity (Google) kalau limit Claude habis.</p>
+      <p class="muted intro">Tanya soal jadwal, tugas, atau progresmu. Setiap perubahan data minta izinmu dulu. Pesan, file yang kamu lampirkan, dan data yang dibaca dikirim ke Claude, atau ke Antigravity (Google) kalau kamu memilih modelnya atau limit Claude habis.</p>
     {/each}
   </div>
 
@@ -251,6 +269,10 @@
     <div class="row status">
       <p class="small muted" role="status">{stopping ? "Menghentikan..." : waiting ? "Menunggu izinmu." : reading ? "Membaca file..." : busy ? "Sedang menjawab..." : ""}</p>
       {#if waiting && !stopping}<button type="button" class="quiet small" onclick={showAsk}>Lihat permintaan</button>{/if}
+      <select class="small muted" aria-label="Model" disabled={busy} bind:value={model}>
+        <optgroup label="Claude">{#each CLAUDE_MODELS as [value, name]}<option {value}>{name}</option>{/each}</optgroup>
+        <optgroup label="Antigravity (Google)">{#each antigravityModels as [value, name]}<option {value}>{name}</option>{/each}</optgroup>
+      </select>
     </div>
     {#each fileErrors as e}<p class="alert" role="alert">{e}</p>{/each}
     {#if files.length}
@@ -312,6 +334,7 @@
   .box:has(textarea:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .box button { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; }
   .status button { padding: 3px 12px; }
+  .status select { width: auto; max-width: 100%; margin-left: auto; padding: 3px 8px; }
   /* Grows with the text, then scrolls. */
   textarea { flex: 1; min-width: 0; max-height: 180px; padding: 7px 6px; border: 0; outline: none; background: none; resize: none; field-sizing: content; }
   textarea::placeholder { color: var(--muted); opacity: 1; }

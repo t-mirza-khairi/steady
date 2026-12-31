@@ -28,11 +28,13 @@ Halaman Asisten di aplikasi menjalankan `claude -p`, jadi Claude Code harus terp
 
 Tombol plus melampirkan gambar, PDF, atau file teks, paling banyak 20 MB per pesan. File hanya ikut di percakapan itu dan tidak disalin ke `~/Kuliah`. Gambar dikecilkan dan diubah ke JPEG dulu. Word dan PowerPoint harus disimpan sebagai PDF. Versi terminal tidak bisa melampirkan file.
 
-Kalau limit pemakaian Claude habis, percakapan dilanjutkan Antigravity lewat `agy acp`, dan Asisten menampilkan catatan soal itu. Antigravity CLI (`agy`) harus terpasang dan sudah login (`agy login`), dan `GEMINI_API_KEY` diabaikan. Modelnya mengikuti pengaturan `agy`. Percakapan sebelumnya ikut dikirim sebagai teks, tapi dari lampiran hanya yang ada di pesan terakhir. Artinya pesan, file, dan data yang dibaca juga dikirim ke Google. Antigravity hanya mendapat tool Steady, dan perubahan data tetap minta izin. Jangan menambah aturan `allow` untuk `pelacak-belajar` atau mode `always-proceed` di pengaturan `agy`, karena keduanya bisa melewati izin itu. Claude dicoba lagi di percakapan baru.
+Kalau limit pemakaian Claude habis, percakapan dilanjutkan Antigravity lewat `agy acp`, dan Asisten menampilkan catatan soal itu. Antigravity CLI (`agy`) harus terpasang dan sudah login (`agy login`), dan `GEMINI_API_KEY` diabaikan. Percakapan sebelumnya ikut dikirim sebagai teks, tapi dari lampiran hanya yang ada di pesan terakhir. Artinya pesan, file, dan data yang dibaca juga dikirim ke Google. Antigravity hanya mendapat tool Steady, dan perubahan data tetap minta izin. Jangan menambah aturan `allow` untuk `pelacak-belajar` atau mode `always-proceed` di pengaturan `agy`, karena keduanya bisa melewati izin itu. Claude dicoba lagi di percakapan baru.
 
 Percakapan hilang dari layar saat aplikasi ditutup. Tombol Berhenti menghentikan jawaban tanpa menghapus ingatan percakapan. Kalau Claude Code atau Antigravity sendiri berhenti, pesan berikutnya memulai percakapan baru, dan garis pembatas menandainya.
 
-Versi terminalnya:
+Pilihan model ada di atas kotak pesan: model Claude lewat Claude Code, dan model dari `agy models` lewat Antigravity. "Bawaan" mengikuti pengaturan masing-masing CLI. Model bisa diganti di tengah percakapan. Isinya ikut dikirim sebagai teks ke model baru, tapi lampiran lama tidak. Pilihan kembali ke Claude saat aplikasi dibuka lagi. Kalau limit Claude habis, Antigravity melanjutkan dengan model bawaannya.
+
+Versi terminalnya, yang selalu mulai dengan model bawaan Claude:
 
 ```bash
 "$HOME/mirza/Developments/projects/steady/Steady.app/Contents/MacOS/pelacak-belajar" --chat

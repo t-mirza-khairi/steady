@@ -945,6 +945,30 @@ fn chat_continues_with_antigravity_at_the_limit() {
     assert!(screen.contains("Gagal: You've hit your 5-hour limit") && screen.contains("agy tidak ada"), "{screen}");
 }
 
+#[test]
+fn chat_moves_to_another_model() {
+    let file = serde_json::from_value(json!({ "kind": "text", "name": "a.txt", "data": "isi" })).unwrap();
+    let mut old = chat::Link::new(Vec::new(), chat::CLAUDE);
+    old.record("halo".into());
+    old.record(chat::content("baca", &[file]));
+    let sent = |agent, old: &mut chat::Link<Vec<u8>>| -> Value {
+        let mut to = Vec::new();
+        chat::Link::new(&mut to, agent).take_over(old).unwrap();
+        serde_json::from_slice(&to).unwrap()
+    };
+    let to_claude = sent(chat::CLAUDE, &mut old);
+    let content = &to_claude["message"]["content"];
+    assert!(content[0]["text"].as_str().unwrap().contains("Pengguna: halo"));
+    assert_eq!((&content[1]["type"], &content[2]["text"]), (&json!("document"), &json!("baca")));
+
+    old.record("lagi".into());
+    let to_antigravity = sent(chat::Agent::Antigravity { session: "s1".into(), text: String::new() }, &mut old);
+    assert_eq!(to_antigravity["params"]["prompt"][1], json!({ "type": "text", "text": "lagi" }));
+
+    let models = chat::parse_models("Fetching available models...\ngemini-x-low\tGemini X (Low)\n");
+    assert_eq!(models, [("antigravity:gemini-x-low".to_string(), "Gemini X (Low)".to_string())]);
+}
+
 /// What the terminal shows when Claude asks for `tool`, answered with no.
 fn permission_card(tool: &str, input: Value) -> String {
     let request = json!({ "type": "control_request", "request_id": "r1", "request": {
