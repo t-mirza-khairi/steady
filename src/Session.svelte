@@ -1,9 +1,10 @@
 <script lang="ts">
   import { tick } from "svelte";
   import {
-    activeSession, today, formatClock, formatDate, formatTime, minuteOfDay, categories, isUrgent, assignments, runCommand, clock, sum,
+    activeSession, today, formatClock, formatDate, formatMinutes, formatTime, minuteOfDay, categories, isUrgent, assignments, runCommand, clock, sum,
     gymChoice, gymPrograms, gymWeek, currentProgram, isLogged, formatKg, type PlannedExercise,
   } from "./data.svelte";
+  import ConfirmButton from "./ConfirmButton.svelte";
   import Icon from "./Icon.svelte";
   import Scene from "./Scene.svelte";
 
@@ -41,6 +42,7 @@
   );
   const seconds = $derived(activeSession.value ? ((stoppedAt ?? clock.now) - Date.parse(activeSession.value.start)) / 1000 : 0);
   const maxMinutes = $derived(Math.max(1, Math.ceil(seconds / 60)));
+  const roundedMinutes = $derived(Math.max(1, Math.round(seconds / 60)));
   const planned = $derived(h && !h.minimum ? sum(h.blocks.map((b) => b.minutes)) : 0);
 
   const training = $derived(logSets && !activeSession.value);
@@ -73,7 +75,7 @@
   }
   function stop() {
     stoppedAt = Date.now();
-    minutes = Math.max(1, Math.round((stoppedAt - Date.parse(activeSession.value!.start)) / 60_000));
+    minutes = roundedMinutes;
   }
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -131,7 +133,7 @@
           <button class="primary" disabled={busy}>Simpan sesi</button>
           <div class="pair">
             <button type="button" class="quiet" onclick={() => (stoppedAt = undefined)}>Lanjut belajar</button>
-            <button type="button" class="quiet" disabled={busy} onclick={discard}>Buang sesi</button>
+            <ConfirmButton label="Buang sesi" confirm="Ya, buang {formatMinutes(roundedMinutes)}" disabled={busy} onconfirm={discard} />
           </div>
         </form>
       {:else}
@@ -216,14 +218,17 @@
   option { color: var(--text); background: var(--bg); }
   button.primary { display: inline-flex; align-items: center; gap: 10px; padding: 9px 26px; background: var(--white); color: var(--teal); box-shadow: 0 6px 16px rgb(2 40 60 / 28%); }
   button.primary:hover:not(:disabled) { background: var(--lime); }
-  button.quiet { padding: 5px 10px; color: var(--white); }
-  button.quiet:hover:not(:disabled) { background: rgb(255 255 255 / 14%); color: var(--white); }
+  .pair :global(button.quiet) { padding: 5px 10px; color: var(--white); }
+  .pair :global(button.quiet:hover:not(:disabled)) { background: rgb(255 255 255 / 14%); color: var(--white); }
   form { display: grid; gap: 12px; justify-items: center; }
   .minutes { display: flex; align-items: center; gap: 8px; }
   .minutes input { width: 84px; color: var(--text); }
   .new input { width: 200px; border-color: transparent; border-radius: 999px; color: var(--text); text-align: center; }
   .new .pair { gap: 6px; }
   .pair { display: flex; flex-wrap: wrap; justify-content: center; }
+  /* On its own line, so the buttons above stay where they were. */
+  .pair :global(.danger) { flex-basis: 100%; background: var(--bg); }
+  .pair :global(.danger:hover:not(:disabled)) { background: var(--danger-soft); }
   .when { gap: 6px; margin-top: 4px; }
   .hours { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin: 4px 0 14px; padding: 6px; border-radius: 14px; background: rgb(255 255 255 / 12%); text-align: left; }
   .hours div { padding: 8px 8px 8px 18px; }

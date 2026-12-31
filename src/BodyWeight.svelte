@@ -56,7 +56,7 @@
               <td>{formatPastDate(w.date)}</td>
               <td class="numeric">{formatKg(w.weight_kg)}</td>
               <td class="numeric muted">{before ? change(w.weight_kg, before.weight_kg) : "–"}</td>
-              <td class="delete"><DeleteButton name={formatPastDate(w.date)} command="delete_body_weight" args={{ date: w.date }} onerror={(e) => (error = e)} /></td>
+              <td class="delete"><div><DeleteButton name={formatPastDate(w.date)} command="delete_body_weight" args={{ date: w.date }} onerror={(e) => (error = e)} /></div></td>
             </tr>
           {/each}
         </tbody>
@@ -70,5 +70,7 @@
 
 <style>
   form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 14px; align-items: end; }
-  .delete { padding: 3px 0; text-align: right; }
+  .delete { padding: 3px 0; }
+  /* Reversed, so "Batal" stays on the right where "Hapus" was. */
+  .delete div { display: flex; flex-flow: row-reverse wrap; }
 </style>

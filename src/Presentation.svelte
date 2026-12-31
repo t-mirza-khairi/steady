@@ -4,6 +4,7 @@
   import { base64 } from "./attachment";
   import { presentations, formatClock, formatDate, runCommand, savePracticeVideo, clock, today } from "./data.svelte";
   import { record, type Recording } from "./recorder";
+  import ConfirmButton from "./ConfirmButton.svelte";
   import Icon from "./Icon.svelte";
   import Records from "./Records.svelte";
 
@@ -24,7 +25,7 @@
   let recorder = $state.raw<Awaited<ReturnType<typeof record>>>();
   let recording = $state.raw<Recording & { url: string }>();
   /** Saving again after an error must not store the video twice. */
-  let videoSaved = false;
+  let videoSaved = $state(false);
   let analyzing = $state(false);
   let feedback = $state("");
   let feedbackError = $state("");
@@ -193,7 +194,7 @@
             {#if error}<p class="alert" role="alert">{error}</p>{/if}
             <div class="row">
               <button class="primary" disabled={busy}>Simpan latihan</button>
-              <button type="button" class="quiet" disabled={busy} onclick={reset}>Buang latihan</button>
+              <ConfirmButton label="Buang latihan" confirm="Ya, buang {short(seconds)}{recording && !videoSaved ? " dan rekamannya" : ""}" disabled={busy} onconfirm={reset} />
             </div>
           </form>
         {:else}
