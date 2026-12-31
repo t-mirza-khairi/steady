@@ -1,12 +1,12 @@
 <script lang="ts">
   import { gymChoice, gymPrograms, currentProgram, isLogged as done, formatKg, runCommand, type GymProgram, type GymTarget, type PlannedExercise } from "./data.svelte";
+  import ConfirmButton from "./ConfirmButton.svelte";
   import Icon from "./Icon.svelte";
 
   let { fill }: { fill: (e: PlannedExercise) => void } = $props();
 
   type Row = { [K in keyof GymTarget]: GymTarget[K] | null };
   let form = $state<{ old_name: string | null; name: string; exercises: Row[] }>();
-  let confirming = $state(false);
   let busy = $state(false);
   let error = $state("");
 
@@ -26,7 +26,6 @@
       name: p?.name ?? "",
       exercises: p?.exercises.map(({ exercise, sets, reps, step_kg }) => ({ exercise, sets, reps, step_kg })) ?? [newRow()],
     };
-    confirming = false;
     error = "";
   }
   async function run(command: string, args: Record<string, unknown>) {
@@ -79,13 +78,9 @@
       <div class="row">
         <button disabled={busy}>Simpan program</button>
         <button type="button" onclick={() => form!.exercises.push(newRow())}>Tambah gerakan</button>
-        <button type="button" class="quiet" onclick={() => (form = undefined)}>Batal</button>
+        <button type="button" class="quiet" onclick={() => (form = undefined)}>Tutup</button>
         {#if form.old_name}
-          {#if confirming}
-            <button type="button" class="danger" disabled={busy} onclick={remove}>Ya, hapus {form.old_name}</button>
-          {:else}
-            <button type="button" class="quiet" onclick={() => (confirming = true)}>Hapus program</button>
-          {/if}
+          <ConfirmButton label="Hapus program" confirm="Ya, hapus {form.old_name}" disabled={busy} onconfirm={remove} />
         {/if}
       </div>
     </form>

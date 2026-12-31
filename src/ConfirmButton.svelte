@@ -20,7 +20,7 @@
 </script>
 
 {#if confirming}
-  <!-- "Batal" takes the place of the first button and is at least as wide, so a double click never confirms where the first button keeps its left edge. -->
+  <!-- "Batal" takes the place of the first button and is at least as wide, so a double click never confirms as long as the layout keeps it there. -->
   <button type="button" class="quiet" style:min-width="{width}px" {@attach (b) => b.focus()} onclick={() => (confirming = false)}>Batal</button>
   <button type="button" class="danger numeric" disabled={disabled || busy} onclick={run}>{confirm}</button>
 {:else}
