@@ -38,6 +38,8 @@ const TERMINAL_FORMAT: &str = "Tulis tanpa Markdown karena jawaban tampil sebaga
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
     Text { text: String, blocks: Vec<Block> },
+    /// The answer so far, while it is being written. `Text` follows with all of it.
+    Partial { blocks: Vec<Block> },
     /// `fields` is `input` with readable labels and one line per array item.
     Ask { id: String, title: String, warning: Option<&'static str>, fields: Vec<(String, Vec<String>)>, input: Value },
     Note { text: &'static str },
@@ -170,7 +172,7 @@ fn start_claude(model: &str, format: &str) -> Result<Started> {
     } } });
     let mut claude = command("claude");
     claude
-        .args(["-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json"])
+        .args(["-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages"])
         // Without saved settings, no allow rule or hook can skip the confirmation.
         .args(["--setting-sources", "", "--permission-mode", "manual", "--permission-prompt-tool", "stdio"])
         .args(["--tools", "", "--disable-slash-commands", "--strict-mcp-config", "--mcp-config", &config.to_string()])
@@ -277,9 +279,19 @@ fn ask_event(id: &str, tool: &str, input: &Value) -> Event {
     Event::Ask { id: id.into(), title: title.into(), warning: warning(name), fields, input: input.clone() }
 }
 
-fn parse_claude(line: &str, limited: &mut bool) -> Result<Vec<Event>> {
+fn parse_claude(line: &str, limited: &mut bool, text: &mut String) -> Result<Vec<Event>> {
     let event: Value = serde_json::from_str(line)?;
     Ok(match event["type"].as_str().unwrap_or_default() {
+        "stream_event" => {
+            let event = &event["event"];
+            if event["type"] == "content_block_start" {
+                text.clear();
+            }
+            match event["delta"]["text"].as_str() {
+                Some(piece) => vec![partial_event(text, piece)],
+                None => vec![],
+            }
+        }
         // API errors also arrive as assistant text; the result event reports them.
         "assistant" if event["error"].is_null() => {
             let content = event["message"]["content"].as_array().into_iter().flatten();
@@ -313,6 +325,11 @@ fn text_event(text: &str) -> Event {
     Event::Text { text: text.into(), blocks: blocks(text) }
 }
 
+fn partial_event(text: &mut String, piece: &str) -> Event {
+    *text += piece;
+    Event::Partial { blocks: blocks(text) }
+}
+
 /// The Steady tool in an Antigravity permission request, or `None` for any other tool.
 fn antigravity_tool(call: &Value) -> Option<(String, Value)> {
     let (name, input) = match call["name"].as_str()? {
@@ -340,13 +357,13 @@ fn send_decision(to: &mut impl Write, id: &str, allow: bool) -> Result<()> {
 }
 
 pub enum Agent {
-    /// `limited` is set when the usage limit refused the current answer.
-    Claude { limited: bool },
+    /// `limited` is set when the usage limit refused the current answer. `text` is the answer so far.
+    Claude { limited: bool, text: String },
     /// `text` is the answer so far, because it arrives in pieces.
     Antigravity { session: String, text: String },
 }
 
-pub const CLAUDE: Agent = Agent::Claude { limited: false };
+pub const CLAUDE: Agent = Agent::Claude { limited: false, text: String::new() };
 
 /// Every prompt has this id, because only one runs at a time.
 const PROMPT_ID: u32 = 3;
@@ -459,9 +476,9 @@ impl<W: Write> Link<W> {
         send(&mut self.to, request)
     }
 
-    fn read(&mut self, line: &str) -> Result<Vec<Event>> {
+    pub fn read(&mut self, line: &str) -> Result<Vec<Event>> {
         let events = match &mut self.agent {
-            Agent::Claude { limited } => parse_claude(line, limited)?,
+            Agent::Claude { limited, text } => parse_claude(line, limited, text)?,
             Agent::Antigravity { text, .. } => read_antigravity(line, text, &mut self.to)?,
         };
         for event in &events {
@@ -482,8 +499,7 @@ fn read_antigravity(line: &str, text: &mut String, to: &mut impl Write) -> Resul
     let mut events = vec![];
     let end = match message["method"].as_str() {
         Some("session/update") if update["sessionUpdate"] == "agent_message_chunk" => {
-            *text += update["content"]["text"].as_str().unwrap_or_default();
-            return Ok(events);
+            return Ok(vec![partial_event(text, update["content"]["text"].as_str().unwrap_or_default())]);
         }
         Some("session/update") if update["sessionUpdate"] == "tool_call" => None,
         Some("session/request_permission") => {
@@ -763,6 +779,8 @@ pub fn converse<W: Write, R: BufRead>(
             for event in link.read(&line)? {
                 match event {
                     Event::Text { text, .. } => writeln!(screen, "\nSteady: {text}")?,
+                    // The terminal shows whole answers.
+                    Event::Partial { .. } => {}
                     Event::Ask { id, title, warning, fields, input } => {
                         writeln!(screen, "\nSteady minta izin: {title}")?;
                         if let Some(warning) = warning {

@@ -946,6 +946,21 @@ fn chat_continues_with_antigravity_at_the_limit() {
 }
 
 #[test]
+fn chat_streams_answers() {
+    let stream = |event: Value| json!({ "type": "stream_event", "event": event }).to_string();
+    let start = stream(json!({ "type": "content_block_start", "content_block": { "type": "text", "text": "" } }));
+    let delta = |text: &str| stream(json!({ "type": "content_block_delta", "delta": { "type": "text_delta", "text": text } }));
+    let mut link = chat::Link::new(Vec::new(), chat::CLAUDE);
+    let mut read = |line: &str| serde_json::to_value(link.read(line).unwrap()).unwrap();
+    assert_eq!(read(&start), json!([]));
+    assert_eq!(read(&delta("Ha")), json!([{ "type": "partial", "blocks": [{ "text": "Ha" }] }]));
+    assert_eq!(read(&delta("lo")), json!([{ "type": "partial", "blocks": [{ "text": "Halo" }] }]));
+    // Each part of an answer starts empty.
+    read(&start);
+    assert_eq!(read(&delta("Lagi")), json!([{ "type": "partial", "blocks": [{ "text": "Lagi" }] }]));
+}
+
+#[test]
 fn chat_moves_to_another_model() {
     let file = serde_json::from_value(json!({ "kind": "text", "name": "a.txt", "data": "isi" })).unwrap();
     let mut old = chat::Link::new(Vec::new(), chat::CLAUDE);
