@@ -28,6 +28,16 @@ pub fn read_optional(p: &Path) -> AppResult<Option<String>> {
     }
 }
 
+/// Held while a file is read, changed and written back, so the app and the MCP server cannot undo each other's change.
+/// Released when the returned file is dropped.
+pub fn lock(root: &Path) -> AppResult<File> {
+    let p = root.join("data/.lock");
+    fs::create_dir_all(root.join("data"))
+        .and_then(|()| File::create(&p))
+        .and_then(|f| f.lock().map(|()| f))
+        .map_err(|e| format!("Tidak bisa mengunci {}: {e}", p.display()))
+}
+
 fn write_temp(target: &Path, content: &[u8]) -> AppResult<PathBuf> {
     let fail = |e: std::io::Error| format!("Gagal menulis {}: {e}", target.display());
     fs::create_dir_all(target.parent().unwrap()).map_err(fail)?;

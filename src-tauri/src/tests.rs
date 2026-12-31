@@ -124,6 +124,22 @@ fn never_overwrites_outside_edits() {
 }
 
 #[test]
+fn changes_at_the_same_time_are_all_kept() {
+    let d = copy_data();
+    let root: &Path = &d;
+    std::thread::scope(|s| {
+        for i in 0..8 {
+            s.spawn(move || {
+                assignments::add(root, form(&format!("T{i}"), "2027-02-10")).unwrap();
+                log_sets(root, "2027-01-20", &format!("G{i}"), 40.0, 8, 1);
+            });
+        }
+    });
+    assert_eq!(assignments::list(root).unwrap().len(), 8);
+    assert_eq!(gym::list(root).unwrap().len(), 8);
+}
+
+#[test]
 fn on_time_percentage() {
     let d = copy_data();
     let rows = "| A | tepat | 2027-02-10 | 2027-02-08 | - | selesai | 2027-02-08 |\n\
@@ -153,7 +169,7 @@ fn timer_persists_and_weekly_totals_add_up() {
     ] {
         start(&d, category.into(), time(started)).unwrap();
         assert!(start(&d, "Rust".into(), time(started)).is_err());
-        assert_eq!(active_session(&d).unwrap().unwrap().category, category); // read back from the file
+        assert_eq!(active_session(&d).unwrap().unwrap().category, category);
         assert!(save_session(&d, time(started) + Duration::minutes(minutes), minutes as u32 + 1).is_err());
         save_session(&d, time(started) + Duration::minutes(minutes), minutes as u32).unwrap();
         assert!(active_session(&d).unwrap().is_none());
@@ -181,15 +197,153 @@ fn added_categories_can_be_studied() {
     assert_eq!(weekly_minutes(&all_sessions(&d).unwrap(), date("2027-01-18"))["Bahasa Inggris"], 30);
 }
 
+fn write_data(d: &Path, file: &str, text: &str) {
+    fs::create_dir_all(d.join("data")).unwrap();
+    fs::write(d.join("data").join(file), text).unwrap();
+}
+
 #[test]
-fn never_overwrites_a_broken_csv() {
+fn old_files_are_imported_once() {
     let d = copy_data();
-    start(&d, "Rust".into(), time("2027-01-18T19:00")).unwrap();
-    let broken = "start,end,category,minutes\nrusak,x,Rust,1\n";
-    fs::write(d.join("data/sessions.csv"), broken).unwrap();
-    assert!(save_session(&d, time("2027-01-18T20:00"), 60).is_err());
-    assert_eq!(fs::read_to_string(d.join("data/sessions.csv")).unwrap(), broken);
-    assert!(active_session(&d).unwrap().is_some());
+    for (file, text) in [
+        ("categories.csv", "name\nSQL\n"),
+        ("sessions.csv", "start,end,category,minutes\n2027-01-18T19:00:00.123+07:00,2027-01-18T20:00:00+07:00,SQL,55\n"),
+        ("active-session.json", r#"{"start":"2027-01-19T19:00:00.5+07:00","category":"Rust"}"#),
+        ("scores.csv", "date,kind,topic,correct,total\n2027-01-18,quiz,\"Sinyal, bab 1\",7,10\n"),
+        ("presentations.csv", "date,topic,focus,target_minutes,seconds,fix\n2027-01-18,Green,alur,3,200,Pelan\n"),
+        ("lab-days.csv", "folder,day,since\npraktikum_sinyal,Rabu,2027-01-18\n"),
+        ("lab-log.csv", "folder,date,processed\npraktikum_sinyal,2027-01-20,false\n"),
+        ("english-log.csv", "date,app\n2027-01-18,Duolingo\n2027-01-18,Duolingo\n"),
+        ("gym.csv", "date,exercise,weight_kg,reps\n2027-01-18,Bench press,42.5,5\n2027-01-18,bench PRESS,40,8\n"),
+        ("gym-programs.csv", "program,exercise,sets,reps,step_kg\nPush,Bench press,3,8,2.5\nPush,Dip,3,10,0\nPull,Pull up,3,8,0\n"),
+        ("gym-target.csv", "days_per_week\n3\n"),
+        ("body-weight.csv", "date,weight_kg\n2027-01-18,65.5\n"),
+    ] {
+        write_data(&d, file, text);
+    }
+    let today = date("2027-01-20");
+    let s = all_sessions(&d).unwrap();
+    assert_eq!((s.len(), s[0].category.as_str(), s[0].minutes, s[0].start.to_rfc3339().as_str()), (1, "SQL", 55, "2027-01-18T19:00:00.123+07:00"));
+    assert_eq!(active_session(&d).unwrap().unwrap().start.to_rfc3339(), "2027-01-19T19:00:00.500+07:00");
+    assert_eq!(all_scores(&d).unwrap()[0].topic, "Sinyal, bab 1");
+    assert_eq!(presentations::list(&d, today).unwrap().practices[0].fix, "Pelan");
+    assert!(labs::due(&d, today).unwrap().is_empty());
+    assert!(!labs::marked(&d, today).unwrap()[0].processed);
+    assert_eq!(english::list(&d, today).unwrap()[0].days, [date("2027-01-18")]);
+    let e = gym::list(&d).unwrap();
+    assert_eq!((e.len(), e[0].last.len(), e[0].best.weight_kg), (1, 2, 42.5));
+    let p = gym::programs(&d).unwrap();
+    assert_eq!(p.iter().map(|p| (p.name.as_str(), p.exercises.len())).collect::<Vec<_>>(), [("Push", 2), ("Pull", 1)]);
+    assert_eq!(gym::week(&d, today).unwrap().target, Some(3));
+    assert_eq!(gym::body_weights(&d).unwrap()[0].weight_kg, 65.5);
+    assert_eq!(fs::read_dir(d.join("data/csv-lama")).unwrap().count(), 12);
+
+    // An older version that is still running writes a file again: say so instead of ignoring its data.
+    write_data(&d, "gym.csv", "date,exercise,weight_kg,reps\n");
+    assert!(gym::list(&d).err().unwrap().starts_with("data/gym.csv muncul lagi"));
+    fs::remove_file(d.join("data/gym.csv")).unwrap();
+    assert_eq!(gym::list(&d).unwrap().len(), 1);
+}
+
+#[test]
+fn a_broken_old_file_stops_the_import() {
+    let d = copy_data();
+    write_data(&d, "gym-target.csv", "days_per_week\n3\n");
+    for broken in ["start,end,category,minutes\nrusak,x,Rust,1\n", "start,end,category,minutes\n2027-01-18T19:00:00+07:00,2027-01-18T20:00:00+07:00,Lain,55\n", "a,b\n"] {
+        write_data(&d, "sessions.csv", broken);
+        let e = gym::week(&d, date("2027-01-20")).err().unwrap();
+        assert!(e.contains("sessions.csv"), "{e}");
+        assert!(gym::set_days_target(&d, 5).is_err());
+        assert_eq!(fs::read_to_string(d.join("data/sessions.csv")).unwrap(), broken);
+        assert!(d.join("data/gym-target.csv").exists() && !d.join("data/csv-lama").exists());
+    }
+    // Once repaired, everything comes along.
+    write_data(&d, "sessions.csv", "start,end,category,minutes\n");
+    assert_eq!(gym::week(&d, date("2027-01-20")).unwrap().target, Some(3));
+}
+
+#[test]
+fn one_backup_a_day_and_thirty_in_total() {
+    let d = copy_data();
+    let backups = d.join("data/backups");
+    fs::create_dir_all(&backups).unwrap();
+    for i in 0..31 {
+        fs::write(backups.join(format!("steady.db.202601{:02}", i + 1)), "").unwrap();
+    }
+    fs::write(backups.join("gym.csv.20261231-152344.060283"), "").unwrap();
+    gym::set_days_target(&d, 2).unwrap();
+    let count = || fs::read_dir(&backups).unwrap().count();
+    assert_eq!(count(), 31); // 30 of the database, and the old file
+    assert!(!backups.join("steady.db.20260102").exists() && backups.join("steady.db.20260103").exists());
+    gym::set_days_target(&d, 5).unwrap();
+    assert_eq!(count(), 31);
+
+    // The backup is from before the first change, and can be put back.
+    let newest = fs::read_dir(&backups).unwrap().map(|f| f.unwrap().path()).filter(|p| p.to_string_lossy().contains("steady.db.")).max().unwrap();
+    fs::copy(newest, d.join("data/steady.db")).unwrap();
+    assert_eq!(gym::week(&d, date("2027-01-20")).unwrap().target, None);
+    gym::set_days_target(&d, 4).unwrap();
+}
+
+#[test]
+fn saved_records_can_be_corrected_and_deleted() {
+    let d = copy_data();
+    let today = date("2027-01-20");
+    let missing = |r: Result<(), String>| assert!(r.unwrap_err().contains("sudah tidak ada"));
+
+    add_category(&d, "SQL").unwrap();
+    add_category(&d, "Kosong").unwrap();
+    start(&d, "SQL".into(), time("2027-01-20T19:00")).unwrap();
+    assert!(delete_category(&d, "SQL").is_err()); // the timer uses it
+    save_session(&d, time("2027-01-20T20:00"), 60).unwrap();
+    assert!(delete_category(&d, "SQL").is_err());
+    assert!(delete_category(&d, "Rust").is_err());
+    delete_category(&d, "Kosong").unwrap();
+    let id = all_sessions(&d).unwrap()[0].id;
+    assert!(update_session(&d, id, "SQL", 61).is_err());
+    assert!(update_session(&d, id, "Kosong", 30).is_err());
+    update_session(&d, id, "Rust", 30).unwrap();
+    let s = all_sessions(&d).unwrap().remove(0);
+    assert_eq!((s.category.as_str(), s.minutes), ("Rust", 30));
+    delete_session(&d, id).unwrap();
+    missing(delete_session(&d, id));
+    missing(update_session(&d, id, "Rust", 30));
+    delete_category(&d, "SQL").unwrap();
+
+    let score = |correct| Score { id: 0, date: today, kind: "quiz".into(), topic: "Sinyal".into(), correct, total: 10 };
+    add_scores(&d, vec![score(7), score(8)]).unwrap();
+    let id = all_scores(&d).unwrap()[1].id;
+    assert!(update_score(&d, id, score(11)).is_err());
+    update_score(&d, id, score(9)).unwrap();
+    assert_eq!(all_scores(&d).unwrap().iter().map(|s| s.correct).collect::<Vec<_>>(), [7, 9]);
+    delete_score(&d, id).unwrap();
+    add_scores(&d, vec![score(5)]).unwrap();
+    missing(delete_score(&d, id)); // a new score does not get the old id
+
+    let practice = |fix: &str| presentations::PracticeForm { topic: "Green".into(), focus: "alur".into(), target_minutes: 3, seconds: 200, fix: fix.into() };
+    presentations::add(&d, practice("Pelan"), today).unwrap();
+    let id = presentations::list(&d, today).unwrap().practices[0].id;
+    assert!(presentations::update(&d, id, practice(" ")).is_err());
+    presentations::update(&d, id, practice("Lebih  keras")).unwrap();
+    let p = presentations::list(&d, date("2027-01-27")).unwrap().practices.remove(0);
+    assert_eq!((p.fix.as_str(), p.date), ("Lebih keras", today));
+    presentations::delete(&d, id).unwrap();
+    missing(presentations::delete(&d, id));
+
+    log_sets(&d, "2027-01-20", "Bench press", 40.0, 8, 2);
+    let id = gym::all_sets(&d, Some("bench PRESS")).unwrap()[0].id;
+    let set = |weight_kg: f64| gym::SetForm { date: date("2027-01-19"), exercise: "dip".into(), weight_kg, reps: 6 };
+    assert!(gym::update_set(&d, id, set(-1.0), today).is_err());
+    gym::update_set(&d, id, set(0.0), today).unwrap();
+    assert_eq!((gym::all_sets(&d, Some("Bench press")).unwrap().len(), gym::all_sets(&d, Some("Dip")).unwrap()[0].reps), (1, 6));
+    assert_eq!(gym::all_sets(&d, None).unwrap()[1].id, id); // older day last
+    gym::delete_set(&d, id).unwrap();
+    missing(gym::delete_set(&d, id));
+    assert_eq!(gym::list(&d).unwrap().len(), 1);
+
+    gym::add_body_weight(&d, today, 65.0, today).unwrap();
+    gym::delete_body_weight(&d, today).unwrap();
+    missing(gym::delete_body_weight(&d, today));
 }
 
 #[test]
@@ -238,7 +392,7 @@ fn review_and_minimum_week() {
 #[test]
 fn scores_are_validated_and_saved() {
     let d = copy_data();
-    let s = |correct| Score { date: date("2026-12-29"), kind: "quiz".into(), topic: "Sinyal, bab 1".into(), correct, total: 10 };
+    let s = |correct| Score { id: 0, date: date("2026-12-29"), kind: "quiz".into(), topic: "Sinyal, bab 1".into(), correct, total: 10 };
     assert!(add_scores(&d, vec![s(11)]).is_err());
     assert!(add_scores(&d, vec![Score { kind: "kuis".into(), ..s(7) }]).is_err());
     add_scores(&d, vec![s(7)]).unwrap();
@@ -336,6 +490,12 @@ fn lab_reminders() {
     labs::mark(&d, lab.into(), date("2027-01-20"), true, date("2027-01-21")).unwrap();
     assert!(due("2027-01-21").is_empty());
     assert_eq!(due("2027-01-27"), ["2027-01-27"]);
+    assert_eq!(labs::marked(&d, date("2027-01-26")).unwrap()[0].name, "Praktikum sinyal");
+    assert!(labs::marked(&d, date("2027-01-27")).unwrap().is_empty());
+    labs::unmark(&d, lab, date("2027-01-20")).unwrap();
+    assert_eq!(due("2027-01-21"), ["2027-01-20"]);
+    assert!(labs::unmark(&d, lab, date("2027-01-20")).is_err());
+    labs::mark(&d, lab.into(), date("2027-01-20"), true, date("2027-01-21")).unwrap();
 
     // Changing the day does not ask about a lab from before the change.
     set(Some("Senin"), "2027-01-28").unwrap();
@@ -366,7 +526,7 @@ fn english_days_of_this_week() {
     assert_eq!(days("2027-02-15"), [0, 1]); // older than four weeks
     mark("Duolingo", "2027-01-18", false).unwrap();
     mark("Stimuler", "2027-01-20", false).unwrap();
-    assert_eq!(days("2027-01-20"), [0, 0]); // the emptied file can still be read
+    assert_eq!(days("2027-01-20"), [0, 0]);
     mark("Stimuler", "2027-01-19", true).unwrap();
     assert_eq!(days("2027-01-20"), [0, 1]);
 }
@@ -396,8 +556,7 @@ fn gym_keeps_last_and_best_sets() {
         [(date("2027-01-17"), 42.5, 4), (date("2027-01-18"), 42.5, 5), (date("2027-01-20"), 40.0, 8)]
     );
 
-    let before = fs::read_to_string(d.join("data/gym.csv")).unwrap();
-    assert!(before.starts_with("date,exercise,weight_kg,reps\n2027-01-18,Bench press,42.5,5\n"));
+    let before = gym::all_sets(&d, None).unwrap();
     for bad in [
         add("2027-01-21", "Squat", 40.0, 8, 1),
         add("2027-01-20", " ", 40.0, 8, 1),
@@ -408,7 +567,7 @@ fn gym_keeps_last_and_best_sets() {
     ] {
         assert!(bad.is_err());
     }
-    assert_eq!(fs::read_to_string(d.join("data/gym.csv")).unwrap(), before);
+    assert_eq!(gym::all_sets(&d, None).unwrap(), before);
 }
 
 fn planned(exercise: &str, sets: u32, reps: u32, step_kg: f64) -> gym::Target {
@@ -487,9 +646,7 @@ fn gym_programs_are_edited_in_place() {
 fn renaming_an_exercise_merges_its_history() {
     let d = copy_data();
     log_sets(&d, "2027-01-04", "Lat Pull Down", 40.0, 8, 2);
-    // Only logged sets have the old name: no programs file is created.
     gym::rename_exercise(&d, "Lat Pull Down", "Lat Pull  Down").unwrap();
-    assert!(!d.join("data/gym-programs.csv").exists());
     log_sets(&d, "2027-01-06", "Lat Pulldown", 45.0, 8, 2);
     save_program(&d, None, "Upper", vec![planned("Lat Pull Down", 2, 8, 2.5), planned("Bicep Curl", 3, 10, 1.0)]).unwrap();
     save_program(&d, None, "Pull", vec![planned("Lat Pulldown", 2, 8, 2.5)]).unwrap();
@@ -506,13 +663,13 @@ fn renaming_an_exercise_merges_its_history() {
     gym::rename_exercise(&d, "dumbbell curl", "Dumbbell Curl").unwrap();
     assert_eq!(gym::programs(&d).unwrap()[0].exercises[1].target.exercise, "Dumbbell Curl");
 
-    // Refused changes leave both files as they were.
-    let files = || ["data/gym.csv", "data/gym-programs.csv"].map(|f| fs::read_to_string(d.join(f)).unwrap());
-    let before = files();
+    // Refused changes leave everything as it was.
+    let all = || (gym::all_sets(&d, None).unwrap(), serde_json::to_value(gym::programs(&d).unwrap()).unwrap());
+    let before = all();
     assert!(gym::rename_exercise(&d, "Lat Pulldown", "Dumbbell Curl").is_err());
     assert!(gym::rename_exercise(&d, "Squat", "Leg Press").is_err());
     assert!(gym::rename_exercise(&d, "Lat Pulldown", " ").is_err());
-    assert_eq!(files(), before);
+    assert_eq!(all(), before);
 }
 
 #[test]
@@ -568,9 +725,9 @@ fn daily_reminder_lists_what_is_open() {
     labs::set_day(&d, "praktikum_sinyal", Some("Rabu".into()), today).unwrap();
     assert_eq!(open(), "Olah data: Praktikum sinyal.\nTugas mendesak: Laporan 1.");
 
-    // A broken file is named and does not hide the others.
-    fs::write(d.join("data/english-log.csv"), "rusak\n").unwrap();
-    assert!(open().starts_with("english-log.csv") && open().ends_with("Tugas mendesak: Laporan 1."));
+    // A broken database is named once and does not hide the assignments.
+    fs::write(d.join("data/steady.db"), "rusak\n".repeat(100)).unwrap();
+    assert!(open().starts_with("steady.db: ") && open().ends_with("\nTugas mendesak: Laporan 1.") && open().lines().count() == 2, "{}", open());
 }
 
 #[test]
@@ -695,6 +852,14 @@ fn mcp_answers_and_reports_errors() {
     assert!(call("mark_assignment", json!({ "index": 0, "line": "lama", "done": true })).0);
     assert!(!call("mark_assignment", json!({ "index": 0, "line": t[0]["line"], "done": true })).0);
     assert!(assignments::list(&d).unwrap()[0].done);
+
+    // The permission card shows the record behind an id.
+    log_sets(&d, "2027-01-20", "Bench press", 42.5, 8, 1);
+    let sets: Value = serde_json::from_str(&call("list_gym_sets", json!({ "exercise": "Bench press" })).1).unwrap();
+    let card = permission_card("delete_gym_set", json!({ "id": sets[0]["id"] }));
+    assert!(card.contains("Catatan sekarang: \"2027-01-20, Bench press, 42,5 kg x 8\""), "{card}");
+    assert!(permission_card("delete_gym_set", json!({ "id": 999 })).contains("tidak ditemukan"));
+    assert!(!call("delete_gym_set", json!({ "id": sets[0]["id"] })).0);
 
     // Every listed tool must be wired up in `call`.
     let list = mcp::handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();

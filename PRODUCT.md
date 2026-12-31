@@ -24,7 +24,7 @@ The framework's semester goals are a GPA of at least 3.3, portfolio work every w
 
 ## Positioning
 
-The app works directly on the owner's own study plan. The Markdown and CSV files in `~/Kuliah` are the data, so changing the schedule table in the README changes the targets in the app.
+The app works directly on the owner's own study plan. The Markdown files in `~/Kuliah` and the database `data/steady.db` are the data, so changing the schedule table in the README changes the targets in the app.
 
 ## Operating Context
 
@@ -42,7 +42,7 @@ The app works directly on the owner's own study plan. The Markdown and CSV files
 
 ## Capabilities and Constraints
 
-- **Plain files stay the data store.** Everything remains readable Markdown, CSV or JSON in `~/Kuliah`, editable without the app. Files are backed up to `data/backups/` before each change, except the `last-*reminder.txt` files, which only remember the last notification.
+- **Plans stay plain text, records go in one database.** Assignments, reviews and the schedule are Markdown in `~/Kuliah`, editable without the app. Records are in `data/steady.db`, so every one of them must be correctable in the app and over MCP. The database is backed up to `data/backups/` before the first change of each day, and `tugas.md` before every change.
 - **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it. The optional assistant (the Asisten page, or `--chat` in a terminal) is the exception: it runs the owner's own Claude Code, which needs internet and their Claude login.
 - **English code.** Code, comments, file names and folder names are in English. Names that mirror the owner's `~/Kuliah` files, such as `tugas.md` and `minggu/`, stay as they are.
 - **Indonesian interface.** Use the terms in `GLOSSARY.md`, and respect its "Avoid" entries.

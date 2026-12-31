@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DeleteButton from "./DeleteButton.svelte";
   import LineChart from "./LineChart.svelte";
   import { bodyWeights, daysLeft, formatKg, formatPastDate, runCommand, today } from "./data.svelte";
 
@@ -47,7 +48,7 @@
     {#if latest}
       <LineChart label="Berat badan" format={formatKg} points={bodyWeights.value.map((w) => ({ date: w.date, value: w.weight_kg })).reverse()} />
       <table>
-        <thead><tr><th>Tanggal</th><th>Berat</th><th>Perubahan</th></tr></thead>
+        <thead><tr><th>Tanggal</th><th>Berat</th><th>Perubahan</th><th><span class="visually-hidden">Hapus</span></th></tr></thead>
         <tbody>
           {#each showAll ? bodyWeights.value : bodyWeights.value.slice(0, 8) as w, i (w.date)}
             {const before = $derived(bodyWeights.value[i + 1])}
@@ -55,6 +56,7 @@
               <td>{formatPastDate(w.date)}</td>
               <td class="numeric">{formatKg(w.weight_kg)}</td>
               <td class="numeric muted">{before ? change(w.weight_kg, before.weight_kg) : "–"}</td>
+              <td class="delete"><DeleteButton name={formatPastDate(w.date)} command="delete_body_weight" args={{ date: w.date }} onerror={(e) => (error = e)} /></td>
             </tr>
           {/each}
         </tbody>
@@ -68,4 +70,5 @@
 
 <style>
   form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 14px; align-items: end; }
+  .delete { padding: 3px 0; text-align: right; }
 </style>

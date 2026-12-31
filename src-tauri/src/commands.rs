@@ -54,6 +54,11 @@ pub fn add_category(name: String) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub fn delete_category(name: String) -> AppResult<()> {
+    records::delete_category(&root(), &name)
+}
+
+#[tauri::command]
 pub fn active_session() -> AppResult<Option<records::ActiveSession>> {
     records::active_session(&root())
 }
@@ -73,7 +78,26 @@ pub fn discard_session() -> AppResult<()> {
     records::discard(&root())
 }
 
-/// Saved minutes per category today. Separate from `today`, so a broken sessions.csv does not hide the plan.
+/// Newest first, from `since` or from the start.
+#[tauri::command]
+pub fn list_sessions(since: Option<NaiveDate>) -> AppResult<Vec<records::Session>> {
+    let mut all = records::all_sessions(&root())?;
+    all.retain(|s| since.is_none_or(|d| s.start.date_naive() >= d));
+    all.sort_by_key(|s| std::cmp::Reverse(s.start));
+    Ok(all)
+}
+
+#[tauri::command]
+pub fn update_session(id: i64, category: String, minutes: u32) -> AppResult<()> {
+    records::update_session(&root(), id, &category, minutes)
+}
+
+#[tauri::command]
+pub fn delete_session(id: i64) -> AppResult<()> {
+    records::delete_session(&root(), id)
+}
+
+/// Saved minutes per category today. Separate from `today`, so an error in the sessions does not hide the plan.
 #[tauri::command]
 pub fn todays_minutes() -> AppResult<BTreeMap<String, u32>> {
     Ok(records::minutes_by_category(&records::all_sessions(&root())?, local_today(), 1))
@@ -229,6 +253,16 @@ pub fn add_scores(scores: Vec<records::Score>) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub fn update_score(id: i64, score: records::Score) -> AppResult<()> {
+    records::update_score(&root(), id, score)
+}
+
+#[tauri::command]
+pub fn delete_score(id: i64) -> AppResult<()> {
+    records::delete_score(&root(), id)
+}
+
+#[tauri::command]
 pub fn todays_review() -> AppResult<Option<String>> {
     review::read_date(&root(), local_today())
 }
@@ -246,6 +280,16 @@ pub fn list_presentations() -> AppResult<presentations::Presentations> {
 #[tauri::command]
 pub fn add_presentation(form: presentations::PracticeForm) -> AppResult<()> {
     presentations::add(&root(), form, local_today())
+}
+
+#[tauri::command]
+pub fn update_presentation(id: i64, form: presentations::PracticeForm) -> AppResult<()> {
+    presentations::update(&root(), id, form)
+}
+
+#[tauri::command]
+pub fn delete_presentation(id: i64) -> AppResult<()> {
+    presentations::delete(&root(), id)
 }
 
 #[tauri::command]
@@ -269,6 +313,16 @@ pub fn mark_lab(folder: String, date: NaiveDate, processed: bool) -> AppResult<(
 }
 
 #[tauri::command]
+pub fn marked_labs() -> AppResult<Vec<labs::MarkedLab>> {
+    labs::marked(&root(), local_today())
+}
+
+#[tauri::command]
+pub fn unmark_lab(folder: String, date: NaiveDate) -> AppResult<()> {
+    labs::unmark(&root(), &folder, date)
+}
+
+#[tauri::command]
 pub fn english_days() -> AppResult<Vec<english::App>> {
     english::list(&root(), local_today())
 }
@@ -286,6 +340,21 @@ pub fn list_gym() -> AppResult<Vec<gym::Exercise>> {
 #[tauri::command]
 pub fn add_gym_sets(form: gym::SetsForm) -> AppResult<()> {
     gym::add(&root(), form, local_today())
+}
+
+#[tauri::command]
+pub fn list_gym_sets(exercise: Option<String>) -> AppResult<Vec<gym::Set>> {
+    gym::all_sets(&root(), exercise.as_deref())
+}
+
+#[tauri::command]
+pub fn update_gym_set(id: i64, form: gym::SetForm) -> AppResult<()> {
+    gym::update_set(&root(), id, form, local_today())
+}
+
+#[tauri::command]
+pub fn delete_gym_set(id: i64) -> AppResult<()> {
+    gym::delete_set(&root(), id)
 }
 
 #[tauri::command]
@@ -326,6 +395,37 @@ pub fn list_body_weights() -> AppResult<Vec<gym::BodyWeight>> {
 #[tauri::command]
 pub fn add_body_weight(date: NaiveDate, weight: f64) -> AppResult<()> {
     gym::add_body_weight(&root(), date, weight, local_today())
+}
+
+#[tauri::command]
+pub fn delete_body_weight(date: NaiveDate) -> AppResult<()> {
+    gym::delete_body_weight(&root(), date)
+}
+
+/// The saved record that `tool` is about to change, for the permission card. `None` if the tool does not take an id.
+pub fn describe(tool: &str, id: i64) -> AppResult<Option<String>> {
+    let root = root();
+    let found = match tool {
+        "update_session" | "delete_session" => records::all_sessions(&root)?
+            .into_iter()
+            .find(|s| s.id == id)
+            .map(|s| format!("{}, {}, {} menit", s.start.format("%Y-%m-%d %H.%M"), s.category, s.minutes)),
+        "update_score" | "delete_score" => records::all_scores(&root)?
+            .into_iter()
+            .find(|s| s.id == id)
+            .map(|s| format!("{}, {}, {}: {} dari {}", s.date, s.kind, s.topic, s.correct, s.total)),
+        "update_presentation" | "delete_presentation" => presentations::list(&root, local_today())?
+            .practices
+            .into_iter()
+            .find(|p| p.id == id)
+            .map(|p| format!("{}, {}, fokus {}, {} detik dari {} menit. Perbaiki: {}", p.date, p.topic, p.focus, p.seconds, p.target_minutes, p.fix)),
+        "update_gym_set" | "delete_gym_set" => gym::all_sets(&root, None)?
+            .into_iter()
+            .find(|s| s.id == id)
+            .map(|s| format!("{}, {}, {} kg x {}", s.date, s.exercise, s.weight_kg.to_string().replace('.', ","), s.reps)),
+        _ => return Ok(None),
+    };
+    Ok(Some(found.unwrap_or("tidak ditemukan".into())))
 }
 
 /// Checks every half minute, because a single long sleep would drift while the Mac sleeps.
@@ -381,6 +481,8 @@ pub fn run() {
             list_presentations, add_presentation, list_labs, set_lab_day, due_labs, mark_lab, list_categories, add_category,
             english_days, mark_english, list_gym, add_gym_sets, list_gym_programs, save_gym_program, delete_gym_program,
             gym_week, set_gym_target, list_body_weights, add_body_weight,
+            list_sessions, update_session, delete_session, delete_category, update_score, delete_score, update_presentation, delete_presentation,
+            marked_labs, unmark_lab, list_gym_sets, update_gym_set, delete_gym_set, delete_body_weight,
             chat::chat_send, chat::chat_answer, chat::chat_stop, chat::chat_reset
         ])
         .run(tauri::generate_context!())

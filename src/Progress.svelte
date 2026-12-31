@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { output, formatMinutes, iso, hours, sum, categories, scores, formatDate, onTime, topics, runCommand, ICONS, COLORS, type Score } from "./data.svelte";
+  import { output, formatMinutes, formatPastDate, iso, hours, sessions, sum, categories, scores, formatDate, onTime, topics, runCommand, ICONS, COLORS, type Score } from "./data.svelte";
+  import DeleteButton from "./DeleteButton.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
+  import Records from "./Records.svelte";
 
   const current = $derived(hours.value?.at(-1));
   const peak = $derived(1.05 * Math.max(60, ...(hours.value ?? []).flatMap((m) => [sum(m.minutes), sum(m.target)])));
@@ -12,6 +14,12 @@
       iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7 * (i + 1))),
     );
   });
+  /** Added categories without a session, the only ones that can be deleted. */
+  const unused = $derived(sessions.value ? (categories.value ?? []).filter((k) => !ICONS[k] && !sessions.value!.some((s) => s.category === k)) : []);
+  let categoryError = $state("");
+  const time = (s: string) => new Date(s).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  const KINDS: Record<string, string> = { "diagnostic 1": "Tes diagnostik 1", "diagnostic 2": "Tes diagnostik 2", quiz: "Kuis" };
+
   const percent = (a: number, b: number) => (b ? Math.min(100, (a / b) * 100) : a ? 100 : 0);
 
   const latest = (kind: string, t: string) => scores.value?.findLast((s) => s.kind === kind && s.topic === t);
@@ -88,6 +96,10 @@
           </li>
         {/each}
       </ul>
+      {#if categoryError}<p class="alert" role="alert">{categoryError}</p>{/if}
+      {#each unused as k (k)}
+        <div class="row"><span class="small muted">{k} belum pernah dipakai</span><DeleteButton name={k} label="Hapus kategori" command="delete_category" args={{ name: k }} onerror={(e) => (categoryError = e)} /></div>
+      {/each}
     {/if}
   </section>
 
@@ -118,6 +130,31 @@
           <div class="week" aria-hidden="true"><div class="column"></div><div class="small"><p>–</p><p class="date">{formatDate(monday)}</p></div></div>
         {/each}
       </div>
+    </section>
+  {/if}
+
+  {#if sessions.error || sessions.value?.length}
+    <section class="stack">
+      <h2>Sesi belajar</h2>
+      {#if sessions.error}<p class="alert" role="alert">{sessions.error}</p>{/if}
+      <Records
+        items={sessions.value ?? []} icon="timer" name={(s) => `${s.category}, ${formatPastDate(iso(new Date(s.start)))}`}
+        toForm={({ category, minutes }) => ({ category, minutes })}
+        update={(s, form) => ["update_session", { id: s.id, ...form }]} remove={(s) => ["delete_session", { id: s.id }]}
+      >
+        {#snippet row(s)}
+          <div class="numeric">
+            <p>{s.category}, {formatMinutes(s.minutes)}</p>
+            <p class="small muted">{formatPastDate(iso(new Date(s.start)))}, {time(s.start)}–{time(s.end)}</p>
+          </div>
+        {/snippet}
+        {#snippet fields(f, s)}
+          <div class="two-columns">
+            <label class="field"><span>Kategori</span><select bind:value={f.category}>{#each categories.value ?? [] as k (k)}<option>{k}</option>{/each}</select></label>
+            <label class="field"><span>Menit belajar</span><input type="number" min="1" max={Math.ceil((Date.parse(s.end) - Date.parse(s.start)) / 60_000)} required bind:value={f.minutes} /></label>
+          </div>
+        {/snippet}
+      </Records>
     </section>
   {/if}
 
@@ -152,9 +189,7 @@
       <form class="panel-form stack" onsubmit={save}>
         <label class="field"><span>Jenis</span>
           <select bind:value={kind}>
-            <option value="diagnostic 1">Tes diagnostik 1</option>
-            <option value="diagnostic 2">Tes diagnostik 2</option>
-            <option value="quiz">Kuis</option>
+            {#each Object.entries(KINDS) as [value, name] (value)}<option {value}>{name}</option>{/each}
           </select>
         </label>
         {#if kind === "quiz"}
@@ -209,10 +244,37 @@
     {:else if scores.value}
       <p class="muted small">Belum ada skor kuis.</p>
     {/if}
+    {#if scores.value?.length}
+      <details>
+        <summary class="small">Semua skor ({scores.value.length})</summary>
+        <Records
+          items={scores.value.toReversed()} icon="chart" name={(s) => `${s.topic}, ${formatPastDate(s.date)}`}
+          toForm={({ date, kind, topic, correct, total }) => ({ date, kind, topic, correct, total })}
+          update={(s, score) => ["update_score", { id: s.id, score }]} remove={(s) => ["delete_score", { id: s.id }]}
+        >
+          {#snippet row(s)}
+            <div class="numeric"><p>{s.topic}: {s.correct}/{s.total}</p><p class="small muted">{KINDS[s.kind]}, {formatPastDate(s.date)}</p></div>
+          {/snippet}
+          {#snippet fields(f)}
+            <div class="two-columns">
+              <label class="field"><span>Topik</span><input required pattern=".*\S.*" title="Tulis topiknya dulu" bind:value={f.topic} /></label>
+              <label class="field"><span>Jenis</span><select bind:value={f.kind}>{#each Object.entries(KINDS) as [value, name] (value)}<option {value}>{name}</option>{/each}</select></label>
+            </div>
+            <div class="three-columns">
+              <label class="field"><span>Tanggal</span><input type="date" required bind:value={f.date} /></label>
+              <label class="field"><span>Benar</span><input type="number" min="0" max={f.total} required bind:value={f.correct} /></label>
+              <label class="field"><span>Jumlah soal</span><input type="number" min="1" required bind:value={f.total} /></label>
+            </div>
+          {/snippet}
+        </Records>
+      </details>
+    {/if}
   </section>
 </div>
 
 <style>
+  summary { width: fit-content; color: var(--accent); cursor: pointer; }
+  details[open] summary { margin-bottom: 12px; }
   ul { margin: 0; padding: 0; list-style: none; }
   .figure { font-size: 26px; font-weight: 500; line-height: 1.3; }
   .figure .muted { font-size: 15px; font-weight: 400; }

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { gym, gymChoice, gymDate, gymWeek, formatDate, formatKg, formatPastDate as day, runCommand, today, type GymSet, type PlannedExercise } from "./data.svelte";
+  import { gym, gymChoice, gymDate, gymSets, gymWeek, formatDate, formatKg, formatPastDate as day, runCommand, today, type GymSet, type PlannedExercise } from "./data.svelte";
   import BodyWeight from "./BodyWeight.svelte";
   import LineChart from "./LineChart.svelte";
   import GymPrograms from "./GymPrograms.svelte";
+  import Records from "./Records.svelte";
 
   let exercise = $state("");
   let weight = $state<number | null>(null);
@@ -41,6 +42,8 @@
   const chart = $derived(gym.value?.find((e) => e.name === charted) ?? gym.value?.[0]);
   /** Without any added weight, more repetitions are the only progress to show. */
   const byReps = $derived(chart?.best.weight_kg === 0);
+
+  const chartedSets = $derived((gymSets.value ?? []).filter((s) => s.exercise === chart?.name));
 
   let targetError = $state("");
   async function setTarget(e: Event & { currentTarget: HTMLSelectElement }) {
@@ -138,17 +141,27 @@
             format={byReps ? (n) => `${n} rep` : formatKg}
             points={chart.history.map((s) => ({ date: s.date, value: byReps ? s.reps : s.weight_kg, note: byReps ? "" : `${s.reps} rep` }))}
           />
-          {#if chart.history.length > 1}
-            <details>
-              <summary class="small">Semua angka {chart.name}</summary>
-              <table>
-                <thead><tr><th>Tanggal</th><th>Set terbaik hari itu</th></tr></thead>
-                <tbody>
-                  {#each chart.history.toReversed() as s (s.date)}<tr><td>{day(s.date)}</td><td class="numeric">{summary([s])}</td></tr>{/each}
-                </tbody>
-              </table>
-            </details>
-          {/if}
+          {#if gymSets.error}<p class="alert" role="alert">{gymSets.error}</p>{/if}
+          <details>
+            <summary class="small">Semua set {chart.name} ({chartedSets.length})</summary>
+            {#key chart.name}
+              <Records
+                items={chartedSets} icon="dumbbell" name={(s) => `${summary([s])}, ${day(s.date)}`}
+                toForm={({ date, exercise, weight_kg, reps }) => ({ date, exercise, weight_kg, reps })}
+                update={(s, form) => ["update_gym_set", { id: s.id, form }]} remove={(s) => ["delete_gym_set", { id: s.id }]}
+              >
+                {#snippet row(s)}<div class="numeric"><p>{summary([s])}</p><p class="small muted">{day(s.date)}</p></div>{/snippet}
+                {#snippet fields(f)}
+                  <div class="two-columns">
+                    <label class="field"><span>Gerakan</span><input required pattern=".*\S.*" title="Tulis nama gerakannya dulu" list="exercises" bind:value={f.exercise} /></label>
+                    <label class="field"><span>Tanggal</span><input type="date" required max={today.value?.date} bind:value={f.date} /></label>
+                    <label class="field"><span>Beban (kg), 0 = tanpa beban</span><input type="number" min="0" max="1000" step="any" required bind:value={f.weight_kg} /></label>
+                    <label class="field"><span>Repetisi</span><input type="number" min="1" max="1000" required bind:value={f.reps} /></label>
+                  </div>
+                {/snippet}
+              </Records>
+            {/key}
+          </details>
         {/if}
       {:else}
         <p class="muted">Belum ada set. Set yang disimpan muncul di sini.</p>
@@ -165,6 +178,7 @@
   h3 { font-size: 15px; font-weight: 600; }
   .chart-head { margin-top: 12px; align-items: end; }
   .chart-head .field { max-width: 100%; }
+  details[open] summary { margin-bottom: 12px; }
   summary { width: fit-content; color: var(--accent); cursor: pointer; }
   .name { overflow-wrap: anywhere; }
 </style>
