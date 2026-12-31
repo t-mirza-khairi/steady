@@ -184,7 +184,7 @@ Frontmatter names match the CSS custom properties in `src/styles.css`. Entries e
 - **Page and surfaces** (`bg`, `tint`): the page, and the form panels and hovers on it.
 - **Lines** (`border`, `field-border`, `track`): dividers, control outlines, and empty progress. Schedule blocks without a category also use `track`.
 - **Text** (`text`, `muted`): main and secondary text. `ink` is the text on light color blocks.
-- **Status** (`danger`, `danger-soft`): due today, overdue, "Perlu diulang", errors, and the consequences and confirm buttons of destructive actions.
+- **Status** (`danger`, `danger-soft`): due today, overdue, "Perlu diulang", errors, and the consequences and confirm buttons of actions that cannot be undone.
 
 **Fixed meanings:** in the week chart, Matematika is lime, Laporan leaf, Teori lain pale, Rust teal and Video mint. In the day bars, past is lime, today teal and next leaf. The two sets are separate, so labels always say which is meant.
 
@@ -240,7 +240,7 @@ Flat. Areas are separated by color, space and 1px lines.
 - **Panel:** white pill with teal text; lime on hover.
 - **Default:** outlined pill; `tint` fill and accent outline on hover.
 - **Quiet:** no outline and `muted` text; `tint` fill on hover. In the panel it is white.
-- **Confirm:** default pill with `danger` text, naming what is lost, after a quiet "Batal". In the panel it is filled with `bg` and sits on its own line.
+- **Confirm:** default pill with `danger` text, naming what is lost, after a quiet "Batal". Saving something that cannot be changed later starts from a primary button instead of a quiet one, and names the empty fields. In the panel it is filled with `bg` and sits on its own line.
 - **States:** changes take 150ms, or none with reduced motion. Focus is a 2px accent outline, lime in the panel. Disabled is 50% opacity.
 
 ### Navigation
