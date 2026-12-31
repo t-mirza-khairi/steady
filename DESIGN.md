@@ -184,7 +184,7 @@ Frontmatter names match the CSS custom properties in `src/styles.css`. Entries e
 - **Page and surfaces** (`bg`, `tint`): the page, and the form panels and hovers on it.
 - **Lines** (`border`, `field-border`, `track`): dividers, control outlines, and empty progress. Schedule blocks without a category also use `track`.
 - **Text** (`text`, `muted`): main and secondary text. `ink` is the text on light color blocks.
-- **Status** (`danger`, `danger-soft`): due today, overdue, "Perlu diulang" and errors.
+- **Status** (`danger`, `danger-soft`): due today, overdue, "Perlu diulang", errors, and the consequences and confirm buttons of destructive actions.
 
 **Fixed meanings:** in the week chart, Matematika is lime, Laporan leaf, Teori lain pale, Rust teal and Video mint. In the day bars, past is lime, today teal and next leaf. The two sets are separate, so labels always say which is meant.
 

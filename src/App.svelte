@@ -26,8 +26,10 @@
     page = next;
     await tick();
     boxes.forEach((b, i) => (b.scrollTop = scrolled[next]?.[i] ?? 0));
+    if (next === "Asisten") chatPage?.opened();
   }
 
+  let chatPage = $state<ReturnType<typeof Chat>>();
   let gymPage = $state<ReturnType<typeof Gym>>();
 
   loadAll();
@@ -70,7 +72,7 @@
     <div hidden={page !== "Evaluasi"}>
       {#key today.value?.date}<Review />{/key}
     </div>
-    <div hidden={page !== "Asisten"}><Chat /></div>
+    <div hidden={page !== "Asisten"}><Chat bind:this={chatPage} /></div>
   </main>
   <aside aria-label={page === "Gym" && !activeSession.value ? "Latihan gym" : "Sesi belajar"}><Session logSets={page === "Gym" ? gymPage?.fill : undefined} /></aside>
 </div>

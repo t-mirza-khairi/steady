@@ -19,6 +19,8 @@
   let stopping = $state(false);
   let confirming = $state(false);
   let answering = false;
+  /** The first item that arrived while another page was open. */
+  let unseen: number | undefined;
   let log: HTMLElement;
   let page: HTMLElement;
   let field: HTMLTextAreaElement;
@@ -36,7 +38,14 @@
   /** Shows a new item from its start, unless the user is reading further up. */
   function add(item: Item, follow = atEnd()) {
     items.push(item);
-    if (follow) reveal();
+    if (!page.offsetParent) unseen ??= items.length - 1;
+    else if (follow) reveal();
+  }
+
+  /** Called when this page opens, because a hidden page cannot scroll. */
+  export function opened() {
+    if (unseen !== undefined) log.children[unseen]?.scrollIntoView();
+    unseen = undefined;
   }
 
   function finish() {
@@ -53,7 +62,9 @@
   function takeBack(index: number) {
     const item = items[index];
     if (item?.type !== "user") return;
-    items.splice(index, 1);
+    // A restart that never answered did not happen for the user; the next message marks it again.
+    const from = items[index - 1]?.type === "restart" ? index - 1 : index;
+    items.splice(from, index - from + 1);
     draft = [item.text, draft].filter(Boolean).join("\n");
   }
 
@@ -61,7 +72,7 @@
     const listening = listen<ChatEvent>("chat", ({ payload }) => {
       if (payload.type !== "end") return add(payload);
       if (payload.stopped) takeBack(items.length - 1);
-      if (stopping && !payload.stopped) {
+      if (stopping && payload.error && !payload.stopped) {
         finish();
         add({ type: "note", text: "Jawaban dihentikan." });
       } else if (payload.error) fail(payload.error);
@@ -177,8 +188,8 @@
             <p class="small muted">{item.outcome}</p>
           {:else}
             <div class="row">
-              <button class="primary" onclick={() => answer(item, true)}>Izinkan</button>
-              <button onclick={() => answer(item, false)}>Tolak</button>
+              <button class="primary" disabled={stopping} onclick={() => answer(item, true)}>Izinkan</button>
+              <button disabled={stopping} onclick={() => answer(item, false)}>Tolak</button>
             </div>
           {/if}
         </section>
@@ -198,8 +209,8 @@
 
   <form onsubmit={send}>
     <div class="row status">
-      <p class="small muted" role="status">{waiting ? "Menunggu izinmu." : stopping ? "Menghentikan..." : busy ? "Sedang menjawab..." : ""}</p>
-      {#if waiting}<button type="button" class="quiet small" onclick={showAsk}>Lihat permintaan</button>{/if}
+      <p class="small muted" role="status">{stopping ? "Menghentikan..." : waiting ? "Menunggu izinmu." : busy ? "Sedang menjawab..." : ""}</p>
+      {#if waiting && !stopping}<button type="button" class="quiet small" onclick={showAsk}>Lihat permintaan</button>{/if}
     </div>
     <textarea
       rows="2" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
@@ -229,6 +240,8 @@
   ul, ol { display: grid; gap: 8px; margin: 0; padding-left: 24px; }
   li > :global(:is(ul, ol)) { margin-top: 8px; }
   li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* Less above a card, so its buttons are more often in view. */
+  .stack > .ask { scroll-margin-top: 20px; }
   .ask { display: grid; gap: 14px; }
   .ask .danger { max-width: 60ch; }
   dl { display: grid; grid-template-columns: fit-content(45%) 1fr; gap: 4px 14px; margin: 0; }

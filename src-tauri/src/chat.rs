@@ -64,9 +64,9 @@ fn add_item(blocks: &mut Vec<Block>, start: Option<u32>, text: &str) {
 /// Splits an answer into paragraphs and lists with one nested level. Anything else stays as text.
 pub fn blocks(text: &str) -> Vec<Block> {
     let mut blocks = vec![];
-    let mut list_indent = 0;
+    let (mut list_indent, mut nested_indent) = (0, 0);
     let mut after_blank = true;
-    for line in text.lines() {
+    for line in text.replace('\t', "    ").lines() {
         let content = line.trim();
         let indent = line.len() - line.trim_start().len();
         if content.is_empty() {
@@ -75,6 +75,7 @@ pub fn blocks(text: &str) -> Vec<Block> {
         }
         match (marker(content), blocks.last_mut()) {
             (Some((start, text)), Some(Block::List { items, .. })) if indent > list_indent + 1 => {
+                nested_indent = indent;
                 add_item(&mut items.last_mut().unwrap().children, start, text);
             }
             (Some((start, text)), _) => {
@@ -84,6 +85,12 @@ pub fn blocks(text: &str) -> Vec<Block> {
             (None, Some(Block::List { items, .. })) if !after_blank || indent > list_indent + 1 => {
                 let item = items.last_mut().unwrap();
                 let text = match item.children.last_mut() {
+                    Some(Block::List { .. }) if after_blank && indent <= nested_indent => {
+                        item.children.push(Block::Text { text: content.into() });
+                        after_blank = false;
+                        continue;
+                    }
+                    Some(Block::Text { text }) => text,
                     Some(Block::List { items, .. }) => &mut items.last_mut().unwrap().text,
                     _ => &mut item.text,
                 };
@@ -153,9 +160,9 @@ fn warning(tool: &str) -> Option<&'static str> {
 
 fn shown(value: &Value) -> String {
     match value {
-        Value::String(s) => s.clone(),
+        Value::String(s) if !s.is_empty() => s.clone(),
         Value::Bool(b) => if *b { "ya" } else { "tidak" }.into(),
-        Value::Null => "kosong".into(),
+        Value::Null | Value::String(_) => "kosong".into(),
         Value::Number(n) => n.to_string().replace('.', ","),
         other => other.to_string(),
     }
@@ -281,7 +288,7 @@ fn deliver(running: &mut Option<Running>, write: impl FnOnce(&mut ChildStdin) ->
     let r = running.as_mut().ok_or("Percakapan ini sudah berakhir.")?;
     write(&mut r.to_claude).map_err(|_| {
         stop(running.take());
-        "Claude Code berhenti, jadi ini belum terkirim. Coba kirim lagi.".into()
+        "Claude Code berhenti, jadi ini belum terkirim. Kirim pesan untuk memulai lagi.".into()
     })
 }
 

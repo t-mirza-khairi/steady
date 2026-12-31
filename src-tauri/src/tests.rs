@@ -751,6 +751,7 @@ fn permission_card(tool: &str, input: Value) -> String {
 #[test]
 fn chat_warns_before_destructive_tools() {
     let screen = permission_card("rename_exercise", json!({ "old_name": "Bench", "new_name": "Bench press" }));
+    assert!(screen.find("Nama lama") < screen.find("Nama baru"), "{screen}");
     assert!(screen.contains("Akibatnya: ") && screen.contains("digabung dan tidak bisa dipisah lagi"), "{screen}");
     assert!(!screen.contains("Hanya kalau pengguna"), "{screen}");
     assert!(!permission_card("start_session", json!({ "category": "Rust" })).contains("Akibatnya"));
@@ -797,5 +798,11 @@ fn chat_splits_answers_into_blocks() {
     assert_eq!(serde_json::to_value(chat::blocks("Tugas:\n  - A\n  - B")).unwrap(), json!([
         { "text": "Tugas:" },
         { "start": null, "items": [{ "text": "A", "children": [] }, { "text": "B", "children": [] }] },
+    ]));
+    // Tabs nest too, and text after a nested list belongs to the outer item.
+    assert_eq!(serde_json::to_value(chat::blocks("1. A\n\t- x\n\n   lanjutan A")).unwrap(), json!([
+        { "start": 1, "items": [{ "text": "A", "children": [
+            { "start": null, "items": [{ "text": "x", "children": [] }] }, { "text": "lanjutan A" },
+        ] }] },
     ]));
 }
