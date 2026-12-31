@@ -971,3 +971,23 @@ fn chat_splits_answers_into_blocks() {
         ] }] },
     ]));
 }
+
+#[test]
+fn chat_puts_files_in_the_message() {
+    let files = |v: Value| serde_json::from_value::<Vec<chat::Attachment>>(v).unwrap();
+    assert_eq!(chat::content("halo", &[]), "halo");
+    let all = files(json!([
+        { "kind": "image", "name": "papan.heic", "data": "aW1n" },
+        { "kind": "pdf", "name": "kuis.pdf", "data": "cGRm" },
+        { "kind": "text", "name": "main.rs", "data": "fn main() {}" },
+    ]));
+    assert_eq!(chat::content("jelaskan", &all), json!([
+        { "type": "text", "text": "Gambar papan.heic:" },
+        { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": "aW1n" } },
+        { "type": "document", "title": "kuis.pdf", "source": { "type": "base64", "media_type": "application/pdf", "data": "cGRm" } },
+        { "type": "document", "title": "main.rs", "source": { "type": "text", "media_type": "text/plain", "data": "fn main() {}" } },
+        { "type": "text", "text": "jelaskan" },
+    ]));
+    // A file alone is a message too, without an empty text the API would refuse.
+    assert_eq!(chat::content("", &all[1..2]).as_array().unwrap().len(), 1);
+}

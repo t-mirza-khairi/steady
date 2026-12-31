@@ -35,7 +35,7 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 - **Gym:** sets with weight and reps, the latest and best sets per exercise, programs with a target and the next weight per exercise, training days against a weekly target, and body weight. Line charts show the best set per training day and body weight. Entered on the Mac after training, and never counted as study time.
 - **Progres:** hours against targets, weekly trend, on-time assignments, videos, Rust commits, and diagnostic and quiz scores.
 - **Evaluasi:** the weekly evaluation, which also chooses a normal or minimum week next. Once saved, it can only be changed by editing its file.
-- **Asisten:** chat with Claude about the study data. Every change needs the owner's approval first.
+- **Asisten:** chat with Claude about the study data and attached images, PDFs or text files. Every change needs the owner's approval first.
 - **Notifications**, while the app is open: once a day at 18.30 (Sunday 08.30) when English practice, lab data, an urgent assignment, the weekly gym target, body weight or the weekly review is still open; when studying starts; and when the timer runs past the day's planned minutes, then every hour.
 - Files can be edited outside the app, which reloads them when its window regains focus.
 - From 18 January 2027, targets come from the weekly schedule in `../README.md`. Before that, the daily focus follows `../rencana-persiapan.md`.

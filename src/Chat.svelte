@@ -2,19 +2,24 @@
   import { tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
+  import { fits, readAttachment, type Attachment } from "./attachment";
   import { loadAll } from "./data.svelte";
+  import Icon from "./Icon.svelte";
 
   type List = { start: number | null; items: { text: string; children: Block[] }[] };
   type Block = { text: string } | List;
   type Answer = { type: "text"; blocks: Block[] };
   type Ask = { type: "ask"; id: string; title: string; warning: string | null; fields: [string, string[]][]; input: unknown; outcome?: string };
   type ChatEvent = Answer | Ask | { type: "end"; error: string | null; stopped: boolean };
-  type Item = { type: "user" | "error" | "note" | "restart"; text: string } | Answer | Ask;
+  type Item = { type: "user"; text: string; files: Attachment[] } | { type: "error" | "note" | "restart"; text: string } | Answer | Ask;
 
   const BOLD = /\*\*(\S(?:.*?\S)?)\*\*/s;
 
   let items = $state<Item[]>([]);
   let draft = $state("");
+  let files = $state.raw<Attachment[]>([]);
+  let fileErrors = $state<string[]>([]);
+  let reading = $state(false);
   let busy = $state(false);
   let stopping = $state(false);
   let confirming = $state(false);
@@ -24,6 +29,7 @@
   let log: HTMLElement;
   let page: HTMLElement;
   let field: HTMLTextAreaElement;
+  let picker: HTMLInputElement;
 
   const waiting = $derived(items.some((i) => i.type === "ask" && !i.outcome));
 
@@ -66,6 +72,31 @@
     const from = items[index - 1]?.type === "restart" ? index - 1 : index;
     items.splice(from, index - from + 1);
     draft = [item.text, draft].filter(Boolean).join("\n");
+    files = [...item.files, ...files];
+  }
+
+  async function attach() {
+    const chosen = [...(picker.files ?? [])];
+    // Lets the same file be chosen again after it was removed.
+    picker.value = "";
+    reading = true;
+    fileErrors = [];
+    for (const f of chosen) {
+      try {
+        const file = await readAttachment(f);
+        if (!fits([...files, file])) throw `${f.name} tidak muat. Semua file dalam satu pesan paling banyak 20 MB.`;
+        files = [...files, file];
+      } catch (error) {
+        fileErrors.push(String(error));
+      }
+    }
+    reading = false;
+    focusField();
+  }
+
+  function detach(file: Attachment) {
+    files = files.filter((f) => f !== file);
+    focusField();
   }
 
   $effect(() => {
@@ -85,14 +116,17 @@
   async function send(e?: Event) {
     e?.preventDefault();
     const text = draft.trim();
-    if (!text || busy) return;
+    if ((!text && !files.length) || busy || reading) return;
+    const sent = files;
     busy = true;
     draft = "";
+    files = [];
+    fileErrors = [];
     const index = items.length;
-    add({ type: "user", text }, true);
+    add({ type: "user", text, files: sent }, true);
     focusField();
     try {
-      const isNew = await invoke<boolean>("chat_send", { text });
+      const isNew = await invoke<boolean>("chat_send", { text, files: sent });
       if (isNew && items[index]?.type === "user" && items.slice(0, index).some((i) => i.type !== "error")) {
         items.splice(index, 0, { type: "restart", text: "Percakapan dimulai ulang. Asisten tidak ingat pesan di atas." });
         reveal();
@@ -196,22 +230,38 @@
       {:else if item.type === "text"}
         <div class="message answer"><span class="visually-hidden">Asisten:</span>{@render content(item.blocks)}</div>
       {:else if item.type === "user"}
-        <p class="message user"><span class="visually-hidden">Kamu: </span>{item.text}</p>
+        <div class="message user">
+          <span class="visually-hidden">Kamu:</span>
+          {#if item.files.length}
+            <ul class="files" aria-label="File terlampir">{#each item.files as f}<li><Icon name="file" size={16} />{f.name}</li>{/each}</ul>
+          {/if}
+          {#if item.text}<p>{item.text}</p>{/if}
+        </div>
       {:else if item.type === "error"}
         <p class="alert" role="alert">{item.text}</p>
       {:else}
         <p class={["small", "muted", item.type]}>{item.text}</p>
       {/if}
     {:else}
-      <p class="muted intro">Tanya soal jadwal, tugas, atau progresmu. Setiap perubahan data minta izinmu dulu. Pesan dan data yang dibaca dikirim ke Claude.</p>
+      <p class="muted intro">Tanya soal jadwal, tugas, atau progresmu. Setiap perubahan data minta izinmu dulu. Pesan, file yang kamu lampirkan, dan data yang dibaca dikirim ke Claude.</p>
     {/each}
   </div>
 
   <form onsubmit={send}>
     <div class="row status">
-      <p class="small muted" role="status">{stopping ? "Menghentikan..." : waiting ? "Menunggu izinmu." : busy ? "Sedang menjawab..." : ""}</p>
+      <p class="small muted" role="status">{stopping ? "Menghentikan..." : waiting ? "Menunggu izinmu." : reading ? "Membaca file..." : busy ? "Sedang menjawab..." : ""}</p>
       {#if waiting && !stopping}<button type="button" class="quiet small" onclick={showAsk}>Lihat permintaan</button>{/if}
     </div>
+    {#each fileErrors as e}<p class="alert wide" role="alert">{e}</p>{/each}
+    {#if files.length}
+      <ul class="files wide" aria-label="File yang akan dikirim">
+        {#each files as f (f)}
+          <li><Icon name="file" size={16} />{f.name}<button type="button" class="quiet small" aria-label={`Hapus lampiran: ${f.name}`} onclick={() => detach(f)}>Hapus</button></li>
+        {/each}
+      </ul>
+    {/if}
+    <input type="file" multiple hidden bind:this={picker} onchange={attach} />
+    <button type="button" class="attach" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={reading} onclick={() => picker.click()}><Icon name="plus" /></button>
     <textarea
       rows="2" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
       onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && send(e)}
@@ -219,7 +269,7 @@
     {#if busy}
       <button type="button" disabled={stopping} onclick={stop}>Berhenti</button>
     {:else}
-      <button class="primary" disabled={!draft.trim()}>Kirim</button>
+      <button class="primary" disabled={reading || (!draft.trim() && !files.length)}>Kirim</button>
     {/if}
   </form>
 </div>
@@ -234,6 +284,10 @@
   .message { position: relative; overflow-wrap: anywhere; }
   .message, .message p { white-space: pre-wrap; }
   .user { max-width: min(85%, 60ch); justify-self: end; padding: 10px 16px; border-radius: 16px; background: var(--mint); color: var(--ink); }
+  .user { display: grid; gap: 6px; }
+  .files { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; list-style: none; }
+  .files li { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+  .files button { padding: 3px 10px; }
   .answer, .intro { max-width: 60ch; }
   .answer { display: grid; gap: 12px; white-space: normal; }
   .answer p { text-wrap: pretty; }
@@ -250,8 +304,10 @@
   dd ul { gap: 4px; padding-left: 18px; }
   .restart { display: flex; align-items: center; gap: 14px; }
   .restart::before, .restart::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
-  form { position: sticky; bottom: -40px; display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: end; padding: 8px 0 20px; background: var(--bg); }
-  .status { grid-column: 1 / -1; min-height: 28px; }
+  form { position: sticky; bottom: -40px; display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: end; padding: 8px 0 20px; background: var(--bg); }
+  .status, .wide { grid-column: 1 / -1; }
+  .status { min-height: 28px; }
+  .attach { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; }
   .status button { padding: 3px 12px; }
   textarea { resize: none; }
   textarea::placeholder { color: var(--muted); opacity: 1; }

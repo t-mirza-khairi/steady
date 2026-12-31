@@ -271,7 +271,7 @@ The owner's messages are `mint` bubbles on the right; answers are text on the pa
 
 A change that needs approval is a `tint` panel with the action as a question, its consequence in `danger` when it is destructive, its values with one line per array item, "Izinkan" and "Tolak". Afterwards it says "Kamu izinkan", "Kamu tolak" or "Dibatalkan".
 
-The message field sits on the window's bottom edge, with the current status above it. "Berhenti" replaces "Kirim" while the assistant answers. The disabled "Kirim" is `muted` on `track` instead of faded, so it stays readable. A labeled line marks where the conversation restarted without its memory.
+The message field sits on the window's bottom edge, with the current status above it and a round plus button for files on its left. Attached files are listed above the field, each with "Hapus", and at the top of the sent bubble. "Berhenti" replaces "Kirim" while the assistant answers. The disabled "Kirim" is `muted` on `track` instead of faded, so it stays readable. A labeled line marks where the conversation restarted without its memory.
 
 ### Inputs / Fields
 `bg` fill, 1px `field-border`, 10px corners, 13px label above. Add and edit forms sit in a `tint` panel.
