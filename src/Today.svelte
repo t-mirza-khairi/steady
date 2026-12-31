@@ -1,12 +1,12 @@
 <script lang="ts">
   import {
     todaysMinutes, formatMinutes, today, isUrgent, daysLeft, daysLeftText, formatDate, formatTime, minuteOfDay, assignments, clock, hours, onTime,
-    output, sum, week, ICONS, COLORS, dueLabs, markedLabs, runCommand,
+    output, sum, week, ICONS, COLORS, dueLabs, markedLabs, activeSession, runCommand, type Assignment,
   } from "./data.svelte";
   import English from "./English.svelte";
   import Icon from "./Icon.svelte";
 
-  let { openAssignments }: { openAssignments: () => void } = $props();
+  let { openAssignments, startAssignment }: { openAssignments: () => void; startAssignment: (t: Assignment) => void } = $props();
 
   const h = $derived(today.value);
   const urgent = $derived((assignments.value ?? []).filter(isUrgent));
@@ -155,6 +155,25 @@
     </section>
   </div>
 
+  {#if urgent.length}
+    <section class="stack urgent">
+      <div class="row between">
+        <h2>Tugas mendesak</h2>
+        <button class="quiet" onclick={openAssignments}>Lihat semua tugas</button>
+      </div>
+      <ul class="items">
+        {#each urgent as t (t.index)}
+          <li>
+            <span class="mark"><Icon name="bell" /></span>
+            <div><p><strong>{t.name}</strong></p><p class="small muted">{t.course}{t.first_step ? ` · ${t.first_step}` : ""}</p></div>
+            <span class={["small", daysLeft(t.personal_deadline) <= 0 ? "danger" : "muted"]}>{daysLeftText(t.personal_deadline)}</span>
+            <button disabled={activeSession.value !== null} aria-label="Mulai: {t.name}" onclick={() => startAssignment(t)}>Mulai</button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
   <div class="columns">
     {#if days.some((d) => d.blocks.length)}
       <section class="stack">
@@ -220,30 +239,22 @@
 
       <English />
 
-      <section class="stack">
-        <h2>Tugas mendesak</h2>
-        {#if assignments.error}
-          <p class="alert" role="alert">{assignments.error}</p>
-        {:else}
-          <ul class="items">
-            {#each urgent as t (t.index)}
+      {#if !urgent.length}
+        <section class="stack">
+          <h2>Tugas mendesak</h2>
+          {#if assignments.error}
+            <p class="alert" role="alert">{assignments.error}</p>
+          {:else if assignments.value}
+            <ul class="items">
               <li>
-                <span class="mark"><Icon name="bell" /></span>
-                <div><p>{t.name}</p><p class="small muted">{t.course}</p></div>
-                <span class={["small", daysLeft(t.personal_deadline) <= 0 ? "danger" : "muted"]}>{daysLeftText(t.personal_deadline)}</span>
+                <span class="mark reached"><Icon name="check" /></span>
+                <div><p>Semua aman</p><p class="small muted">Tidak ada deadline pribadi dalam 3 hari</p></div>
               </li>
-            {:else}
-              {#if assignments.value}
-                <li>
-                  <span class="mark reached"><Icon name="check" /></span>
-                  <div><p>Semua aman</p><p class="small muted">Tidak ada deadline pribadi dalam 3 hari</p></div>
-                </li>
-              {/if}
-            {/each}
-          </ul>
-        {/if}
-        <button class="primary all" onclick={openAssignments}>Lihat semua tugas</button>
-      </section>
+            </ul>
+          {/if}
+          <button class="primary all" onclick={openAssignments}>Lihat semua tugas</button>
+        </section>
+      {/if}
     </div>
   </div>
 </div>
@@ -294,7 +305,7 @@
   .now { position: absolute; top: -5px; width: 12px; height: 12px; margin-left: -6px; border: 2px solid var(--bg); border-radius: 50%; background: var(--text); }
 
   .lists { display: grid; gap: 22px; }
-  .columns .stack { gap: 12px; }
+  .columns .stack, .urgent { gap: 12px; }
   .items li > .small { flex: none; }
   .panel-form { padding: 16px 20px; }
   .panel-form .row { flex: none; }

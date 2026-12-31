@@ -212,7 +212,7 @@ Frontmatter names match the CSS custom properties in `src/styles.css`. Entries e
 
 Three columns fill the window: a 72px icon rail, a scrolling main area, and a 272px study panel. The panel is on every page. Main content is at most 900px wide, with padding of 28px above, 36px at the sides and 40px below. Sections are 36px apart (28px on Hari ini) and items within them 16px.
 
-Hari ini has two rows: day bars beside a 190px statistics column, then the week chart beside today's lists. The second row becomes one column when the content is 640px wide or less, the first at 560px. Week chart blocks show an icon when their name does not fit.
+Hari ini has two rows: day bars beside a 190px statistics column, then the week chart beside today's lists. Urgent assignments sit between the rows, and only when there are none does their section move into the lists. The second row becomes one column when the content is 640px wide or less, the first at 560px. Week chart blocks show an icon when their name does not fit.
 
 At 940px or less, the panel becomes a band above the content, with the landscape at its right end, and shows only on Hari ini. On other pages a running timer appears at the bottom of the rail instead. The default window is 1160 x 800 and the minimum is 760 x 560.
 
@@ -222,7 +222,7 @@ Flat. Areas are separated by color, space and 1px lines.
 
 ### Shadow Vocabulary
 - **Panel button** (`box-shadow: 0 6px 16px rgb(2 40 60 / 28%)`): the white main button on the gradient.
-- **Page button** (`box-shadow: 0 8px 18px rgb(1 87 92 / 20%)`): "Lihat semua tugas" on Hari ini.
+- **Page button** (`box-shadow: 0 8px 18px rgb(1 87 92 / 20%)`): "Lihat semua tugas" on Hari ini when no assignment is urgent.
 
 **The Two Shadows Rule.** Only these two buttons are raised.
 
@@ -259,7 +259,7 @@ One row per day. Hours count from the start of each day's session, so evenings a
 A three-part ring around a rocket, with the same three values as labeled 5px bars below. The ring is decorative.
 
 ### Study Panel
-From top to bottom: emblem, first step, category picker, start button, study hours, day name or timer, landscape. During a session, the current category and "Selesai belajar" replace the step and picker. On Gym without a running session, it shows the next exercise, program picker, "Catat set" and training days instead.
+From top to bottom: emblem, first step, category picker, start button, study hours, day name or timer, landscape. With an urgent assignment picked on Hari ini, its step and name show here and "Kembali ke rencana" sits under the start button. During a session, the current category, the assignment's name if it started from one, and "Selesai belajar" replace the picker and start button; the step stays. On Gym without a running session, it shows the next exercise, program picker, "Catat set" and training days instead.
 
 ### Lists and Tables
 List items have a 40px circle with an icon, a name with a `muted` line below, and a value at the end. A finished item's circle is leaf with a check. A dashed circle with a plus marks an empty place that can be filled. Clickable rows get a rounded `tint` background on hover. A check always means reached; criteria use plain dots. Tables have 1px row lines and no outer border.

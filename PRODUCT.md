@@ -28,7 +28,7 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 
 ## Operating Context
 
-- **Hari ini:** today's focus, a 5-minute first step, the session timer, today's plan, urgent assignments, labs whose data still has to be processed, and the days Duolingo and Stimuler were used this week.
+- **Hari ini:** today's focus, a 5-minute first step, the session timer, today's plan, urgent assignments that can be started from there, labs whose data still has to be processed, and the days Duolingo and Stimuler were used this week.
 - **Tugas:** assignments with their real deadline, personal deadline and first step.
 - **Materi:** files in `semester_4/<course>/`, newest first, opened in their default Mac app. New files are copied in and never overwrite existing ones. Each praktikum's lab day is set here.
 - **Presentasi:** a 3, 5 or 10 minute speaking practice with the week's focus and one thing to fix next time. It can be recorded on video, played back, saved in `video/`, and reviewed by Antigravity, which suggests the thing to fix.

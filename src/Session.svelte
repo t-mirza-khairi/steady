@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import {
     activeSession, today, formatClock, formatDate, formatMinutes, formatTime, minuteOfDay, categories, isUrgent, assignments, runCommand, clock, sum,
-    gymChoice, gymPrograms, gymWeek, currentProgram, isLogged, formatKg, type PlannedExercise,
+    gymChoice, gymPrograms, gymWeek, currentProgram, isLogged, formatKg, type Assignment, type PlannedExercise,
   } from "./data.svelte";
   import ConfirmButton from "./ConfirmButton.svelte";
   import Icon from "./Icon.svelte";
@@ -28,15 +28,26 @@
   let busy = $state(false);
   let stoppedAt = $state<number>();
   let minutes = $state<number>();
+  // shortcut: kept in memory, so closing the app mid-session loses the assignment's step. Store it with the active session if that matters.
+  let assignment = $state<Assignment>();
+  /** Start time of the session started from `assignment`, or "new" until it is known. The assistant or MCP can start others. */
+  let assignmentSession = $state<string>();
 
   const h = $derived(today.value);
   const plannedCategory = $derived(h?.blocks.find((b) => b.category)?.category);
   const defaultCategory = $derived(h?.minimum ? "Matematika" : (plannedCategory ?? "Matematika"));
   const category = $derived(activeSession.value?.category ?? (chosen || defaultCategory));
   const urgentStep = $derived((assignments.value ?? []).find((t) => isUrgent(t) && t.first_step)?.first_step);
+  // Before the start, an assignment that was finished or changed in the meantime no longer counts.
+  const picked = $derived(
+    (activeSession.value
+      ? assignmentSession === "new" || assignmentSession === activeSession.value.start
+      : assignments.value?.some((t) => t.line === assignment?.line && !t.done))
+      ? assignment
+      : undefined,
+  );
   const firstStep = $derived(
-    (category === plannedCategory && h?.first_step) ||
-      (category === defaultCategory && urgentStep) ||
+    (picked ? picked.first_step : (category === plannedCategory && h?.first_step) || (category === defaultCategory && urgentStep)) ||
       FIRST_STEPS[category] ||
       "Tulis satu langkah yang selesai dalam 5 menit.",
   );
@@ -58,7 +69,17 @@
   }
   async function start() {
     clock.now = Date.now();
-    await run("start_session", { category });
+    assignmentSession = picked && "new";
+    const ok = await run("start_session", { category });
+    if (assignmentSession) assignmentSession = ok ? activeSession.value?.start : undefined;
+  }
+  /** Shows an assignment's first step here, so its category can be checked before starting. */
+  export function pick(t?: Assignment) {
+    assignment = t;
+    return nameCategory();
+  }
+  function ended() {
+    stoppedAt = assignment = undefined;
   }
   /** Swaps the picker and the name field, and keeps the keyboard on whichever is shown. */
   async function nameCategory(name?: string) {
@@ -79,10 +100,10 @@
   }
   async function save(e: SubmitEvent) {
     e.preventDefault();
-    if (await run("save_session", { end: new Date(stoppedAt!).toISOString(), minutes })) stoppedAt = undefined;
+    if (await run("save_session", { end: new Date(stoppedAt!).toISOString(), minutes })) ended();
   }
   async function discard() {
-    if (await run("discard_session")) stoppedAt = undefined;
+    if (await run("discard_session")) ended();
   }
 </script>
 
@@ -124,7 +145,7 @@
     {:else if activeSession.value}
       <div>
         <h2>{firstStep}</h2>
-        <p class="small">Sedang belajar: {category}</p>
+        <p class="small">Sedang belajar: {category}{picked ? `, ${picked.name}` : ""}</p>
       </div>
       {#if stoppedAt}
         <form onsubmit={save}>
@@ -142,7 +163,7 @@
     {:else}
       <div>
         <h2>{firstStep}</h2>
-        <p class="small">Langkah pertama, 5 menit</p>
+        <p class="small">{picked ? `Langkah ${picked.first_step ? "pertama" : "umum"} untuk ${picked.name}` : "Langkah pertama, 5 menit"}</p>
       </div>
       {#if categories.error}<p class="alert" role="alert">{categories.error}</p>{/if}
       <div class="controls" bind:this={controls}>
@@ -155,6 +176,7 @@
             <Icon name="down" size={16} />
           </span>
           <button class="primary" disabled={busy || activeSession.value === undefined} onclick={start}><Icon name="play" size={14} />Mulai belajar</button>
+          {#if picked}<div class="pair"><button class="quiet" disabled={busy} onclick={() => pick()}>Kembali ke rencana</button></div>{/if}
         {:else}
           <form class="new" onsubmit={addCategory}>
             <input aria-label="Nama kategori baru" placeholder="Nama kategori" maxlength="24" required bind:value={newCategory} onkeydown={(e) => e.key === "Escape" && nameCategory()} />
@@ -207,7 +229,7 @@
   .step > div { display: grid; gap: 4px; }
   .step > .controls { gap: 14px; justify-items: center; }
   h2 { font-size: 17px; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
-  .small { color: #d5eaee; }
+  .small { color: #d5eaee; overflow-wrap: anywhere; }
   .alert { text-align: left; }
   select {
     appearance: none; width: auto; padding: 5px 34px 5px 16px; border-color: rgb(255 255 255 / 45%); border-radius: 999px; color: var(--white); background: none;
@@ -240,8 +262,9 @@
   @media (max-width: 940px) {
     .session { flex-flow: row; align-items: center; gap: 0; min-height: 190px; padding: 0 185px 0 0; background: linear-gradient(100deg, var(--night), var(--dusk)); }
     .step { flex: 1.3; padding: 14px 20px; }
-    .step > .controls { display: flex; align-items: center; gap: 10px; }
-    .controls .primary { padding: 9px 18px; white-space: nowrap; }
+    .step > .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+    .controls .primary { padding: 9px 18px; }
+    .controls button { white-space: nowrap; }
     .when { flex: 1; padding: 0; margin: 0; }
     .hours { margin: 0 0 6px; }
     .emblem, .when > p:first-child:not(.big) { display: none; }
