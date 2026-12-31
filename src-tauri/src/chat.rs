@@ -11,20 +11,104 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 const PREFIX: &str = "mcp__pelacak-belajar__";
 
-const PROMPT: &str = "Kamu asisten belajar di dalam aplikasi Steady. Jawab dalam bahasa Indonesia yang santai dan ringkas, \
-tanpa Markdown karena tampil sebagai teks biasa. Tool yang mengubah data akan dikonfirmasi ke pengguna oleh aplikasi. \
+const PROMPT: &str = "Kamu asisten belajar di dalam aplikasi Steady. Jawab dalam bahasa Indonesia yang santai dan ringkas: \
+hasilnya dulu, lalu rincian singkat kalau perlu. Tool yang mengubah data akan dikonfirmasi ke pengguna oleh aplikasi. \
 Kalau pengguna menolak, jangan ulangi panggilan yang sama.";
+
+/// Only what `blocks` and the page can show.
+const WINDOW_FORMAT: &str = "Format jawaban: paragraf pendek, daftar \"- \" atau \"1. \" dengan paling banyak satu tingkat bersarang, dan **tebal** untuk hal penting. \
+Jangan memakai judul, tabel, kode, tautan, atau miring, karena tandanya akan tampil apa adanya.";
+const TERMINAL_FORMAT: &str = "Tulis tanpa Markdown karena jawaban tampil sebagai teks biasa.";
 
 #[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    Text { text: String },
-    /// `fields` is `input` with readable labels.
-    Ask { id: String, title: String, fields: Vec<(String, String)>, input: Value },
-    End { error: Option<String> },
+    Text { text: String, blocks: Vec<Block> },
+    /// `fields` is `input` with readable labels and one line per array item.
+    Ask { id: String, title: String, warning: Option<&'static str>, fields: Vec<(String, Vec<String>)>, input: Value },
+    /// `stopped` means Claude Code itself is gone, and its memory of the chat with it.
+    End { error: Option<String>, stopped: bool },
 }
 
-fn start() -> Result<(Child, ChildStdin, BufReader<ChildStdout>)> {
+/// Part of an answer. `**bold**` stays in the text for the page to split.
+#[derive(Serialize, Clone)]
+#[serde(untagged)]
+pub enum Block {
+    Text { text: String },
+    /// `start` is the first number, or `None` for bullets.
+    List { start: Option<u32>, items: Vec<Item> },
+}
+
+#[derive(Serialize, Clone)]
+pub struct Item {
+    text: String,
+    children: Vec<Block>,
+}
+
+fn marker(line: &str) -> Option<(Option<u32>, &str)> {
+    if let Some(text) = line.strip_prefix("- ").or(line.strip_prefix("* ")) {
+        return Some((None, text));
+    }
+    let (number, text) = line.split_once(". ")?;
+    Some((Some(number.parse().ok()?), text))
+}
+
+fn add_item(blocks: &mut Vec<Block>, start: Option<u32>, text: &str) {
+    let item = Item { text: text.trim().into(), children: vec![] };
+    match blocks.last_mut() {
+        Some(Block::List { start: s, items }) if s.is_some() == start.is_some() => items.push(item),
+        _ => blocks.push(Block::List { start, items: vec![item] }),
+    }
+}
+
+/// Splits an answer into paragraphs and lists with one nested level. Anything else stays as text.
+pub fn blocks(text: &str) -> Vec<Block> {
+    let mut blocks = vec![];
+    let (mut list_indent, mut nested_indent) = (0, 0);
+    let mut after_blank = true;
+    for line in text.replace('\t', "    ").lines() {
+        let content = line.trim();
+        let indent = line.len() - line.trim_start().len();
+        if content.is_empty() {
+            after_blank = true;
+            continue;
+        }
+        match (marker(content), blocks.last_mut()) {
+            (Some((start, text)), Some(Block::List { items, .. })) if indent > list_indent + 1 => {
+                nested_indent = indent;
+                add_item(&mut items.last_mut().unwrap().children, start, text);
+            }
+            (Some((start, text)), _) => {
+                list_indent = indent;
+                add_item(&mut blocks, start, text);
+            }
+            (None, Some(Block::List { items, .. })) if !after_blank || indent > list_indent + 1 => {
+                let item = items.last_mut().unwrap();
+                let text = match item.children.last_mut() {
+                    Some(Block::List { .. }) if after_blank && indent <= nested_indent => {
+                        item.children.push(Block::Text { text: content.into() });
+                        after_blank = false;
+                        continue;
+                    }
+                    Some(Block::Text { text }) => text,
+                    Some(Block::List { items, .. }) => &mut items.last_mut().unwrap().text,
+                    _ => &mut item.text,
+                };
+                *text += "\n";
+                *text += content;
+            }
+            (None, Some(Block::Text { text })) if !after_blank => {
+                *text += "\n";
+                *text += content;
+            }
+            _ => blocks.push(Block::Text { text: content.into() }),
+        }
+        after_blank = false;
+    }
+    blocks
+}
+
+fn start(format: &str) -> Result<(Child, ChildStdin, BufReader<ChildStdout>)> {
     let root = commands::root();
     let rules = files::read_optional(&root.join("CLAUDE.md")).map_err(Error::other)?.unwrap_or_default();
     let config = json!({ "mcpServers": { "pelacak-belajar": {
@@ -39,7 +123,7 @@ fn start() -> Result<(Child, ChildStdin, BufReader<ChildStdout>)> {
         .args(["--setting-sources", "", "--permission-mode", "manual", "--permission-prompt-tool", "stdio"])
         .args(["--tools", "", "--disable-slash-commands", "--strict-mcp-config", "--mcp-config", &config.to_string()])
         .args(["--allowedTools", &read_only_tools().join(",")])
-        .args(["--system-prompt", &format!("{PROMPT}\n\n{rules}")])
+        .args(["--system-prompt", &format!("{PROMPT} {format}\n\n{rules}")])
         // A key in the environment would be billed instead of the user's Claude login.
         .env_remove("ANTHROPIC_API_KEY")
         .env_remove("ANTHROPIC_AUTH_TOKEN")
@@ -64,6 +148,39 @@ pub fn read_only_tools() -> Vec<String> {
         .collect()
 }
 
+/// What a destructive tool does, for the user. The tool descriptions are written for Claude.
+fn warning(tool: &str) -> Option<&'static str> {
+    Some(match tool {
+        "discard_session" => "Sesi yang sedang berjalan dibuang dan menitnya tidak tercatat. Ini tidak bisa dibatalkan.",
+        "delete_gym_program" => "Program ini dan semua targetnya dihapus. Catatan set tetap ada.",
+        "rename_exercise" => "Nama berubah di semua catatan set dan program. Kalau nama baru sudah dipakai, riwayat keduanya digabung dan tidak bisa dipisah lagi.",
+        _ => return None,
+    })
+}
+
+fn shown(value: &Value) -> String {
+    match value {
+        Value::String(s) if !s.is_empty() => s.clone(),
+        Value::Bool(b) => if *b { "ya" } else { "tidak" }.into(),
+        Value::Null | Value::String(_) => "kosong".into(),
+        Value::Number(n) => n.to_string().replace('.', ","),
+        other => other.to_string(),
+    }
+}
+
+/// One line for an array item. Items with unexpected keys are shown whole, so no value is hidden.
+fn item_line(item: &Value) -> String {
+    let has = |keys: &[&str]| item.as_object().is_some_and(|o| o.len() == keys.len() && keys.iter().all(|k| o.contains_key(*k)));
+    let v = |key: &str| shown(&item[key]);
+    if has(&["exercise", "sets", "reps", "step_kg"]) {
+        format!("{}: {} x {}, naik {} kg", v("exercise"), v("sets"), v("reps"), v("step_kg"))
+    } else if has(&["date", "kind", "topic", "correct", "total"]) {
+        format!("{}, {}, {}: {} dari {}", v("date"), v("kind"), v("topic"), v("correct"), v("total"))
+    } else {
+        shown(item)
+    }
+}
+
 /// Labels a call with the descriptions from the tool list. Every input value is kept.
 fn ask_event(id: &str, tool: &str, input: &Value) -> Event {
     let name = tool.trim_start_matches(PREFIX);
@@ -72,15 +189,13 @@ fn ask_event(id: &str, tool: &str, input: &Value) -> Event {
     let fields = input.as_object().into_iter().flatten().map(|(key, value)| {
         let description = tool["inputSchema"]["properties"][key]["description"].as_str();
         let label = description.and_then(|d| d.split([',', '.']).next()).unwrap_or(key);
-        let shown = match value {
-            Value::String(s) => s.clone(),
-            Value::Bool(b) => if *b { "ya" } else { "tidak" }.into(),
-            Value::Null => "kosong".into(),
-            other => other.to_string(),
+        let lines = match value {
+            Value::Array(items) if !items.is_empty() => items.iter().map(item_line).collect(),
+            other => vec![shown(other)],
         };
-        (label.to_string(), shown)
+        (label.to_string(), lines)
     });
-    Event::Ask { id: id.into(), title: title.into(), fields: fields.collect(), input: input.clone() }
+    Event::Ask { id: id.into(), title: title.into(), warning: warning(name), fields: fields.collect(), input: input.clone() }
 }
 
 fn parse(line: &str) -> Result<Vec<Event>> {
@@ -88,8 +203,8 @@ fn parse(line: &str) -> Result<Vec<Event>> {
     Ok(match event["type"].as_str().unwrap_or_default() {
         // API errors also arrive as assistant text; the result event reports them.
         "assistant" if event["error"].is_null() => {
-            let blocks = event["message"]["content"].as_array().into_iter().flatten();
-            blocks.filter_map(|b| b["text"].as_str()).map(|t| Event::Text { text: t.into() }).collect()
+            let content = event["message"]["content"].as_array().into_iter().flatten();
+            content.filter_map(|b| b["text"].as_str()).map(|t| Event::Text { text: t.into(), blocks: blocks(t) }).collect()
         }
         "control_request" => {
             let request = &event["request"];
@@ -100,7 +215,7 @@ fn parse(line: &str) -> Result<Vec<Event>> {
         }
         "result" => {
             let reason = event["result"].as_str().or(event["subtype"].as_str()).unwrap_or("tanpa keterangan");
-            vec![Event::End { error: (event["is_error"] == true).then(|| reason.into()) }]
+            vec![Event::End { error: (event["is_error"] == true).then(|| reason.into()), stopped: false }]
         }
         _ => vec![],
     })
@@ -164,27 +279,44 @@ fn forward(app: AppHandle, id: u32, from_claude: impl BufRead) {
     let mut running = chat.0.lock().unwrap();
     if running.as_ref().is_some_and(|r| r.claude.id() == id) {
         stop(running.take());
-        let _ = app.emit("chat", Event::End { error: Some(error) });
+        let _ = app.emit("chat", Event::End { error: Some(error), stopped: true });
     }
 }
 
+/// Writes to the running chat. A failed write means Claude Code is gone, so the next message starts a new one.
+fn deliver(running: &mut Option<Running>, write: impl FnOnce(&mut ChildStdin) -> Result<()>) -> AppResult<()> {
+    let r = running.as_mut().ok_or("Percakapan ini sudah berakhir.")?;
+    write(&mut r.to_claude).map_err(|_| {
+        stop(running.take());
+        "Claude Code berhenti, jadi ini belum terkirim. Kirim pesan untuk memulai lagi.".into()
+    })
+}
+
+/// Returns whether this message started a new Claude Code, which remembers nothing from before.
 #[tauri::command(async)]
-pub fn chat_send(app: AppHandle, chat: State<Chat>, text: String) -> AppResult<()> {
+pub fn chat_send(app: AppHandle, chat: State<Chat>, text: String) -> AppResult<bool> {
     let mut running = chat.0.lock().unwrap();
-    if running.is_none() {
-        let (claude, to_claude, from_claude) = start().map_err(|e| e.to_string())?;
+    let is_new = running.is_none();
+    if is_new {
+        let (claude, to_claude, from_claude) = start(WINDOW_FORMAT).map_err(|e| e.to_string())?;
         let id = claude.id();
         *running = Some(Running { claude, to_claude });
         std::thread::spawn(move || forward(app, id, from_claude));
     }
-    send_text(&mut running.as_mut().unwrap().to_claude, &text).map_err(|e| e.to_string())
+    deliver(&mut running, |to_claude| send_text(to_claude, &text))?;
+    Ok(is_new)
 }
 
 #[tauri::command(async)]
 pub fn chat_answer(chat: State<Chat>, id: String, input: Value, allow: bool) -> AppResult<()> {
-    let mut running = chat.0.lock().unwrap();
-    let r = running.as_mut().ok_or("Percakapan ini sudah berakhir.")?;
-    send_answer(&mut r.to_claude, &id, &input, allow).map_err(|e| e.to_string())
+    deliver(&mut chat.0.lock().unwrap(), |to_claude| send_answer(to_claude, &id, &input, allow))
+}
+
+/// Ends the current answer. Claude Code keeps running and remembers the chat; its result event follows.
+#[tauri::command(async)]
+pub fn chat_stop(chat: State<Chat>) -> AppResult<()> {
+    let request = json!({ "type": "control_request", "request_id": "stop", "request": { "subtype": "interrupt" } });
+    deliver(&mut chat.0.lock().unwrap(), |to_claude| send(to_claude, request))
 }
 
 #[tauri::command(async)]
@@ -195,7 +327,7 @@ pub fn chat_reset(chat: State<Chat>) {
 // Terminal
 
 pub fn run() -> Result<()> {
-    let (mut claude, to_claude, from_claude) = start()?;
+    let (mut claude, to_claude, from_claude) = start(TERMINAL_FORMAT)?;
     println!("Steady chat. Ketik /keluar untuk selesai.");
     let result = converse(std::io::stdin().lock(), std::io::stdout(), to_claude, from_claude);
     // converse dropped Claude's stdin, which tells it to exit.
@@ -224,17 +356,28 @@ pub fn converse(mut user: impl BufRead, mut screen: impl Write, mut to_claude: i
             let line = lines.next().ok_or_else(|| Error::other("Claude Code berhenti sebelum menjawab."))??;
             for event in parse(&line)? {
                 match event {
-                    Event::Text { text } => writeln!(screen, "\nSteady: {text}")?,
-                    Event::Ask { id, title, fields, input } => {
+                    Event::Text { text, .. } => writeln!(screen, "\nSteady: {text}")?,
+                    Event::Ask { id, title, warning, fields, input } => {
                         writeln!(screen, "\nSteady minta izin: {title}")?;
-                        for (label, value) in fields {
+                        if let Some(warning) = warning {
+                            writeln!(screen, "  Akibatnya: {warning}")?;
+                        }
+                        for (label, lines) in fields {
                             // Debug quoting keeps control characters from changing what the terminal shows.
-                            writeln!(screen, "  {label}: {value:?}")?;
+                            match &lines[..] {
+                                [line] => writeln!(screen, "  {label}: {line:?}")?,
+                                _ => {
+                                    writeln!(screen, "  {label}:")?;
+                                    for line in lines {
+                                        writeln!(screen, "    {line:?}")?;
+                                    }
+                                }
+                            }
                         }
                         let answer = ask(&mut user, &mut screen, "Izinkan? (y/t) ")?.unwrap_or_default().to_lowercase();
                         send_answer(&mut to_claude, &id, &input, ["y", "ya"].contains(&answer.as_str()))?;
                     }
-                    Event::End { error } => {
+                    Event::End { error, .. } => {
                         if let Some(reason) = error {
                             writeln!(screen, "\nGagal: {reason}")?;
                         }

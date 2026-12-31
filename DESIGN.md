@@ -184,7 +184,7 @@ Frontmatter names match the CSS custom properties in `src/styles.css`. Entries e
 - **Page and surfaces** (`bg`, `tint`): the page, and the form panels and hovers on it.
 - **Lines** (`border`, `field-border`, `track`): dividers, control outlines, and empty progress. Schedule blocks without a category also use `track`.
 - **Text** (`text`, `muted`): main and secondary text. `ink` is the text on light color blocks.
-- **Status** (`danger`, `danger-soft`): due today, overdue, "Perlu diulang" and errors.
+- **Status** (`danger`, `danger-soft`): due today, overdue, "Perlu diulang", errors, and the consequences and confirm buttons of destructive actions.
 
 **Fixed meanings:** in the week chart, Matematika is lime, Laporan leaf, Teori lain pale, Rust teal and Video mint. In the day bars, past is lime, today teal and next leaf. The two sets are separate, so labels always say which is meant.
 
@@ -267,7 +267,11 @@ List items have a 40px circle with an icon, a name with a `muted` line below, an
 Seven round buttons of up to 30px, Monday to Sunday, below an app's name in Bahasa Inggris. The app's own logo (`src/logos/`) replaces the circle mark. A used day is leaf with a check, today has a 2px accent outline, and later days are disabled.
 
 ### Assistant
-The owner's messages are `mint` bubbles on the right; answers are plain text on the page. A change that needs approval is a `tint` panel with the action as a question, its values, "Izinkan" and "Tolak". The message field stays at the bottom.
+The owner's messages are `mint` bubbles on the right; answers are text on the page, about 65 characters wide, with paragraphs, bold text and lists nested one level. A new message shows from its start, unless the owner is reading further up.
+
+A change that needs approval is a `tint` panel with the action as a question, its consequence in `danger` when it is destructive, its values with one line per array item, "Izinkan" and "Tolak". Afterwards it says "Kamu izinkan", "Kamu tolak" or "Dibatalkan".
+
+The message field sits on the window's bottom edge, with the current status above it. "Berhenti" replaces "Kirim" while the assistant answers. The disabled "Kirim" is `muted` on `track` instead of faded, so it stays readable. A labeled line marks where the conversation restarted without its memory.
 
 ### Inputs / Fields
 `bg` fill, 1px `field-border`, 10px corners, 13px label above. Add and edit forms sit in a `tint` panel.

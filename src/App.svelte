@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { activeSession, today, iso, formatClock, loadAll, clock } from "./data.svelte";
   import Review from "./Review.svelte";
   import Today from "./Today.svelte";
@@ -14,6 +15,21 @@
   const PAGES = { "Hari ini": "calendar", Tugas: "list", Materi: "book", Presentasi: "mic", Gym: "dumbbell", Progres: "chart", Evaluasi: "clipboard", Asisten: "message" } as const;
   let page = $state<keyof typeof PAGES>("Hari ini");
 
+  let shell: HTMLElement;
+  let main: HTMLElement;
+  const scrolled: Record<string, number[]> = {};
+
+  /** Pages share the scrolling elements (.shell when narrow, else main), so each page's position is kept here. */
+  async function open(next: keyof typeof PAGES) {
+    const boxes = [shell, main];
+    scrolled[page] = boxes.map((b) => b.scrollTop);
+    page = next;
+    await tick();
+    boxes.forEach((b, i) => (b.scrollTop = scrolled[next]?.[i] ?? 0));
+    if (next === "Asisten") chatPage?.opened();
+  }
+
+  let chatPage = $state<ReturnType<typeof Chat>>();
   let gymPage = $state<ReturnType<typeof Gym>>();
 
   loadAll();
@@ -30,24 +46,24 @@
 <!-- Reload when the window regains focus, because files can be edited outside the app. -->
 <svelte:window onfocus={loadAll} />
 
-<div class={["shell", { home: page === "Hari ini" }]}>
+<div class={["shell", { home: page === "Hari ini" }]} bind:this={shell}>
   <nav aria-label="Halaman">
     <svg class="brand" width="36" height="36" viewBox="0 0 32 32" role="img" aria-label="Steady">
       <path d="M16 3 2.5 9 16 15l13.5-6z" fill="var(--accent)" /><path d="M7.5 13v6l8.5 4 8.5-4v-6L16 17z" fill="var(--leaf)" /><path d="M28 10v8" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" />
       <path d="m6 20.5-3.5 2L16 29l13.5-6.5-3.5-2L16 25.2z" fill="#b9d25a" />
     </svg>
     {#each Object.entries(PAGES) as [p, icon] (p)}
-      <button class="link" aria-label={p} aria-current={page === p ? "page" : undefined} onclick={() => (page = p as keyof typeof PAGES)}><Icon name={icon} size={22} /></button>
+      <button class="link" aria-label={p} aria-current={page === p ? "page" : undefined} onclick={() => open(p as keyof typeof PAGES)}><Icon name={icon} size={22} /></button>
     {/each}
     {#if activeSession.value}
-      <button class="running numeric" aria-label="Kembali ke sesi {activeSession.value.category}" onclick={() => (page = "Hari ini")}>
+      <button class="running numeric" aria-label="Kembali ke sesi {activeSession.value.category}" onclick={() => open("Hari ini")}>
         {formatClock((clock.now - Date.parse(activeSession.value.start)) / 1000)}
       </button>
     {/if}
   </nav>
-  <main>
+  <main bind:this={main}>
     <!-- Every page stays mounted so unsaved input survives switching pages. -->
-    <div hidden={page !== "Hari ini"}><Today openAssignments={() => (page = "Tugas")} /></div>
+    <div hidden={page !== "Hari ini"}><Today openAssignments={() => open("Tugas")} /></div>
     <div hidden={page !== "Tugas"}><Assignments /></div>
     <div hidden={page !== "Materi"}><Materials /></div>
     <div hidden={page !== "Presentasi"}><Presentation /></div>
@@ -56,7 +72,7 @@
     <div hidden={page !== "Evaluasi"}>
       {#key today.value?.date}<Review />{/key}
     </div>
-    <div hidden={page !== "Asisten"}><Chat /></div>
+    <div hidden={page !== "Asisten"}><Chat bind:this={chatPage} /></div>
   </main>
   <aside aria-label={page === "Gym" && !activeSession.value ? "Latihan gym" : "Sesi belajar"}><Session logSets={page === "Gym" ? gymPage?.fill : undefined} /></aside>
 </div>

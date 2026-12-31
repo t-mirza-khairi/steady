@@ -736,3 +736,73 @@ fn chat_asks_before_changing_data() {
         assert_eq!(chat(typed).1[1]["response"]["response"]["behavior"], "deny");
     }
 }
+
+/// What the terminal shows when Claude asks for `tool`, answered with no.
+fn permission_card(tool: &str, input: Value) -> String {
+    let request = json!({ "type": "control_request", "request_id": "r1", "request": {
+        "subtype": "can_use_tool", "tool_name": format!("mcp__pelacak-belajar__{tool}"), "input": input,
+    } });
+    let events = format!("{request}\n{}\n", json!({ "type": "result", "is_error": false }));
+    let mut screen = Vec::new();
+    chat::converse("ubah\nt\n".as_bytes(), &mut screen, Vec::new(), events.as_bytes()).unwrap();
+    String::from_utf8(screen).unwrap()
+}
+
+#[test]
+fn chat_warns_before_destructive_tools() {
+    let screen = permission_card("rename_exercise", json!({ "old_name": "Bench", "new_name": "Bench press" }));
+    assert!(screen.find("Nama lama") < screen.find("Nama baru"), "{screen}");
+    assert!(screen.contains("Akibatnya: ") && screen.contains("digabung dan tidak bisa dipisah lagi"), "{screen}");
+    assert!(!screen.contains("Hanya kalau pengguna"), "{screen}");
+    assert!(!permission_card("start_session", json!({ "category": "Rust" })).contains("Akibatnya"));
+    for tool in mcp::tools() {
+        let warned = permission_card(tool["name"].as_str().unwrap(), json!({})).contains("Akibatnya: ");
+        assert_eq!(json!(warned), tool["annotations"]["destructiveHint"], "{}", tool["name"]);
+    }
+}
+
+#[test]
+fn chat_shows_one_line_per_array_item() {
+    let screen = permission_card("save_gym_program", json!({ "old_name": null, "name": "Push", "exercises": [
+        { "exercise": "Bench press", "sets": 3, "reps": 8, "step_kg": 2.5 },
+        { "exercise": "Dip", "sets": 4, "reps": 10, "step_kg": 0 },
+    ] }));
+    assert!(screen.contains("  Gerakan:\n    \"Bench press: 3 x 8, naik 2,5 kg\"\n    \"Dip: 4 x 10, naik 0 kg\"\n"), "{screen}");
+
+    let screen = permission_card("add_scores", json!({ "scores": [
+        { "date": "2027-01-20", "kind": "Kuis", "topic": "Aljabar", "correct": 7, "total": 10 },
+    ] }));
+    assert!(screen.contains("  Skor: \"2027-01-20, Kuis, Aljabar: 7 dari 10\"\n"), "{screen}");
+
+    // A value the line has no place for must not be hidden.
+    let screen = permission_card("add_scores", json!({ "scores": [
+        { "date": "2027-01-20", "kind": "Kuis", "topic": "Aljabar", "correct": 7, "total": 10, "note": "susulan" }, "rusak",
+    ] }));
+    assert!(screen.contains("susulan") && screen.contains("rusak"), "{screen}");
+}
+
+#[test]
+fn chat_splits_answers_into_blocks() {
+    let text = "Fokusmu **Rust**.\nMulai 19.00.\n\n1. Baca bab 3\n   sampai selesai\n   - catat istilah\n   - buat contoh\n\n2. Kerjakan soal\n\nSelamat belajar.";
+    assert_eq!(serde_json::to_value(chat::blocks(text)).unwrap(), json!([
+        { "text": "Fokusmu **Rust**.\nMulai 19.00." },
+        { "start": 1, "items": [
+            { "text": "Baca bab 3\nsampai selesai", "children": [
+                { "start": null, "items": [{ "text": "catat istilah", "children": [] }, { "text": "buat contoh", "children": [] }] },
+            ] },
+            { "text": "Kerjakan soal", "children": [] },
+        ] },
+        { "text": "Selamat belajar." },
+    ]));
+    // An indented list is still one list, and a list can start right below its introduction.
+    assert_eq!(serde_json::to_value(chat::blocks("Tugas:\n  - A\n  - B")).unwrap(), json!([
+        { "text": "Tugas:" },
+        { "start": null, "items": [{ "text": "A", "children": [] }, { "text": "B", "children": [] }] },
+    ]));
+    // Tabs nest too, and text after a nested list belongs to the outer item.
+    assert_eq!(serde_json::to_value(chat::blocks("1. A\n\t- x\n\n   lanjutan A")).unwrap(), json!([
+        { "start": 1, "items": [{ "text": "A", "children": [
+            { "start": null, "items": [{ "text": "x", "children": [] }] }, { "text": "lanjutan A" },
+        ] }] },
+    ]));
+}
