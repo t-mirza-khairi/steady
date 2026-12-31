@@ -12,7 +12,7 @@ The interface is Svelte running in a Tauri desktop window on macOS (default 1160
 
 One person: the owner, a university student using the app on their own Mac. It may assume their schedule, categories and `~/Kuliah` folder. Other users, onboarding and general configuration are out of scope.
 
-The planned study times are Monday to Saturday 19.00-21.30 and Sunday 09.00-13.00. During the preparation period (26 December 2026 to 17 January 2027), ordinary days are 19.00-20.30.
+The planned study times are Monday to Saturday 20.00-22.30 and Sunday 09.00-13.00. During the preparation period (26 December 2026 to 17 January 2027), ordinary days are 20.00-21.30.
 
 ## Product Purpose
 
