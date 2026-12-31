@@ -29,6 +29,7 @@ pub struct Today {
     pub first_step: Option<String>,
     pub done_when: Option<String>,
     pub blocks: Vec<Block>,
+    pub start: Option<NaiveTime>,
     /// The README's minimum version, when this week is marked as minimum.
     pub minimum: Option<Vec<String>>,
 }
@@ -79,7 +80,8 @@ fn prep_day(root: &Path, t: NaiveDate) -> AppResult<PrepDay> {
 
 fn clock_minutes(t: &str) -> Option<u32> {
     let (h, m) = t.split_once('.')?;
-    Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)
+    let m = m.parse::<u32>().ok().filter(|m| *m < 60)?;
+    Some(h.parse::<u32>().ok()? * 60 + m)
 }
 
 /// "Matematika 90 menit" or "09.00-13.00 Rust".
@@ -136,10 +138,12 @@ pub fn today(root: &Path, t: NaiveDate) -> AppResult<Today> {
         let p = prep_day(root, t)?;
         let day_off = p.focus.eq_ignore_ascii_case("libur");
         let non_empty = |s: String| (s != "-" && !s.is_empty()).then_some(s);
+        let blocks: Vec<_> = prep_block(&p.focus, t).into_iter().collect();
         return Ok(Today {
             date: t,
             day,
-            blocks: prep_block(&p.focus, t).into_iter().collect(),
+            start: blocks_start(root, t, &blocks)?,
+            blocks,
             focus: p.focus,
             day_off,
             first_step: non_empty(p.first_step),
@@ -148,7 +152,8 @@ pub fn today(root: &Path, t: NaiveDate) -> AppResult<Today> {
         });
     }
     let (focus, blocks) = schedule(root, t)?;
-    Ok(Today { date: t, day, focus, day_off: blocks.is_empty(), first_step: None, done_when: None, blocks, minimum })
+    let start = blocks_start(root, t, &blocks)?;
+    Ok(Today { date: t, day, focus, day_off: blocks.is_empty(), first_step: None, done_when: None, blocks, start, minimum })
 }
 
 /// Prep plan: 4 hours on Sunday, 90 minutes on other days, all for that day's first focus.
@@ -173,6 +178,11 @@ pub fn study_start(root: &Path, t: NaiveDate) -> AppResult<NaiveTime> {
         .and_then(|r| clock_minutes(r.split_once('-')?.0))
         .and_then(|m| NaiveTime::from_hms_opt(m / 60, m % 60, 0))
         .ok_or("README.md: jam mulai belajar tidak terbaca.".into())
+}
+
+/// When a day's blocks start. `None` without blocks, so a day off never needs the time.
+pub fn blocks_start(root: &Path, t: NaiveDate, blocks: &[Block]) -> AppResult<Option<NaiveTime>> {
+    (!blocks.is_empty()).then(|| study_start(root, t)).transpose()
 }
 
 /// One day's planned blocks. Empty before the plan starts and in a minimum week, which has no schedule.

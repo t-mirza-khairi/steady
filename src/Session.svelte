@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import {
-    activeSession, today, formatClock, formatDate, formatTime, startMinute, categories, isUrgent, assignments, runCommand, clock, sum,
+    activeSession, today, formatClock, formatDate, formatTime, minuteOfDay, categories, isUrgent, assignments, runCommand, clock, sum,
     gymChoice, gymPrograms, gymWeek, currentProgram, isLogged, formatKg, type PlannedExercise,
   } from "./data.svelte";
   import Icon from "./Icon.svelte";
@@ -171,11 +171,11 @@
           <div><dt>Target</dt><dd>{gymWeek.value.target ? `${gymWeek.value.target} hari` : "Belum diatur"}</dd></div>
         </dl>
       {/if}
-    {:else if h && planned}
+    {:else if h?.start && planned}
       <p>Jam belajar:</p>
       <dl class="hours numeric">
-        <div><dt>Mulai</dt><dd>{formatTime(startMinute(h.date))}</dd></div>
-        <div><dt>Selesai</dt><dd>{formatTime(startMinute(h.date) + planned)}</dd></div>
+        <div><dt>Mulai</dt><dd>{formatTime(minuteOfDay(h.start))}</dd></div>
+        <div><dt>Selesai</dt><dd>{formatTime(minuteOfDay(h.start) + planned)}</dd></div>
       </dl>
     {/if}
     {#if activeSession.value}

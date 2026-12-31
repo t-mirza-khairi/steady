@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 /// Shortly before studying starts.
-// shortcut: these times are fixed here, like `startMinute` in the frontend. Change both if the study times change.
+// shortcut: these times are fixed here, count back from `plan::study_start` if the study times move much.
 fn time(day: Weekday) -> NaiveTime {
     let (h, m) = if day == Weekday::Sun { (8, 30) } else { (18, 30) };
     NaiveTime::from_hms_opt(h, m, 0).unwrap()

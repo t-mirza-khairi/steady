@@ -25,6 +25,8 @@ export interface Today {
   first_step: string | null;
   done_when: string | null;
   blocks: { name: string; minutes: number; category: string | null }[];
+  /** "20:00:00", or null on a day without blocks. */
+  start: string | null;
   minimum: string[] | null;
 }
 export interface Week {
@@ -36,6 +38,7 @@ export interface Day {
   date: string;
   minutes: number;
   blocks: Today["blocks"];
+  start: Today["start"];
 }
 export interface StudySession {
   id: number;
@@ -212,9 +215,8 @@ export const formatMinutes = (minutes: number) => {
   const m = minutes % 60;
   return [h && `${h} jam`, (m || !h) && `${m} mnt`].filter(Boolean).join(" ");
 };
-/** Study starts at 09.00 on Sunday and 19.00 on other days, as minutes after midnight. */
-// shortcut: these hours are fixed here, read them from the README if the study times ever change.
-export const startMinute = (date: string) => (parseDate(date).getDay() === 0 ? 9 : 19) * 60;
+/** "20:00:00" as minutes after midnight. */
+export const minuteOfDay = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 export const formatTime = (minute: number) =>
   `${String(Math.floor(minute / 60)).padStart(2, "0")}.${String(minute % 60).padStart(2, "0")}`;
 export const sum = (r: Record<string, number> | number[]) => Object.values(r).reduce((a, b) => a + b, 0);

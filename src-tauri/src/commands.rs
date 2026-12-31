@@ -115,6 +115,7 @@ pub struct Day {
     date: NaiveDate,
     minutes: u32,
     blocks: Vec<plan::Block>,
+    start: Option<NaiveTime>,
 }
 
 /// Monday to Sunday of the current week: planned blocks and saved minutes per day.
@@ -127,7 +128,8 @@ pub fn week_plan() -> AppResult<Vec<Day>> {
         .take(7)
         .map(|date| {
             let minutes = records::minutes_by_category(&sessions, date, 1).values().sum();
-            Ok(Day { date, minutes, blocks: plan::day_blocks(&root, date)? })
+            let blocks = plan::day_blocks(&root, date)?;
+            Ok(Day { date, minutes, start: plan::blocks_start(&root, date, &blocks)?, blocks })
         })
         .collect()
 }

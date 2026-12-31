@@ -370,6 +370,38 @@ fn plan_and_targets() {
 }
 
 #[test]
+fn start_time_follows_the_readme() {
+    let d = copy_data();
+    let sample = fs::read_to_string(d.join("README.md")).unwrap();
+    let set = |weekdays: &str, sunday: &str| {
+        let text = sample.replace("Senin-Sabtu 19.00-21.30", weekdays).replace("09.00-13.00 Rust", sunday);
+        fs::write(d.join("README.md"), text).unwrap();
+    };
+    let start = |day: &str| plan::today(&d, date(day)).map(|h| h.start.map(|t| t.to_string()));
+    let at = |t: &str| Ok(Some(t.to_string()));
+
+    set("Senin-Sabtu 20.15-22.45", "08.30-12.30 Rust");
+    assert_eq!(start("2027-01-02"), at("20:15:00")); // prep plan
+    assert_eq!(start("2027-01-03"), at("08:30:00"));
+    assert_eq!(start("2027-01-18"), at("20:15:00")); // weekly schedule
+    assert_eq!(start("2027-01-24"), at("08:30:00"));
+    assert_eq!(start("2026-12-31"), Ok(None)); // day off
+    // The notification uses the same time.
+    let take = |s: &str| reminder::take_start(&d, s.parse().unwrap()).unwrap();
+    assert_eq!(take("2027-01-18T20:14:00"), None);
+    assert!(take("2027-01-18T20:15:00").is_some());
+    assert_eq!(take("2027-01-24T08:29:00"), None);
+    assert!(take("2027-01-24T08:30:00").is_some());
+
+    for broken in ["Senin-Sabtu malam", "Senin-Sabtu 20.75-22.30", "Senin-Sabtu 25.00-26.00"] {
+        set(broken, "08.75-12.30 Rust");
+        assert!(start("2027-01-18").unwrap_err().contains("jam mulai belajar tidak terbaca"), "{broken}");
+        assert!(start("2027-01-03").unwrap_err().contains("jam mulai belajar tidak terbaca"));
+        assert_eq!(start("2026-12-31"), Ok(None)); // no start time needed
+    }
+}
+
+#[test]
 fn review_and_minimum_week() {
     let d = copy_data();
     let i = review::ReviewForm { video: Some(true), hours: Some(7.5), minimum: true, ..Default::default() };
@@ -919,6 +951,12 @@ fn mcp_answers_and_reports_errors() {
     assert!(call("mark_assignment", json!({ "index": 0, "line": "lama", "done": true })).0);
     assert!(!call("mark_assignment", json!({ "index": 0, "line": t[0]["line"], "done": true })).0);
     assert!(assignments::list(&d).unwrap()[0].done);
+
+    let days: Value = serde_json::from_str(&call("week_plan", json!({})).1).unwrap();
+    for day in days.as_array().unwrap() {
+        let start = if day["blocks"] == json!([]) { Value::Null } else { plan::study_start(&d, date(day["date"].as_str().unwrap())).unwrap().to_string().into() };
+        assert_eq!(day["start"], start);
+    }
 
     // The permission card shows the record behind an id.
     log_sets(&d, "2027-01-20", "Bench press", 42.5, 8, 1);
