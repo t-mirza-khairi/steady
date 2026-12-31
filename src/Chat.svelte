@@ -10,7 +10,7 @@
   type Block = { text: string } | List;
   type Answer = { type: "text"; blocks: Block[] };
   type Ask = { type: "ask"; id: string; title: string; warning: string | null; fields: [string, string[]][]; input: unknown; outcome?: string };
-  type ChatEvent = Answer | Ask | { type: "end"; error: string | null; stopped: boolean };
+  type ChatEvent = Answer | Ask | { type: "note"; text: string } | { type: "end"; error: string | null; stopped: boolean };
   type Item = { type: "user"; text: string; files: Attachment[] } | { type: "error" | "note" | "restart"; text: string } | Answer | Ask;
 
   const BOLD = /\*\*(\S(?:.*?\S)?)\*\*/s;
@@ -243,7 +243,7 @@
         <p class={["small", "muted", item.type]}>{item.text}</p>
       {/if}
     {:else}
-      <p class="muted intro">Tanya soal jadwal, tugas, atau progresmu. Setiap perubahan data minta izinmu dulu. Pesan, file yang kamu lampirkan, dan data yang dibaca dikirim ke Claude.</p>
+      <p class="muted intro">Tanya soal jadwal, tugas, atau progresmu. Setiap perubahan data minta izinmu dulu. Pesan, file yang kamu lampirkan, dan data yang dibaca dikirim ke Claude, atau ke Antigravity (Google) kalau limit Claude habis.</p>
     {/each}
   </div>
 

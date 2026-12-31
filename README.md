@@ -28,7 +28,9 @@ Halaman Asisten di aplikasi menjalankan `claude -p`, jadi Claude Code harus terp
 
 Tombol plus melampirkan gambar, PDF, atau file teks, paling banyak 20 MB per pesan. File hanya ikut di percakapan itu dan tidak disalin ke `~/Kuliah`. Gambar dikecilkan dan diubah ke JPEG dulu. Word dan PowerPoint harus disimpan sebagai PDF. Versi terminal tidak bisa melampirkan file.
 
-Percakapan hilang dari layar saat aplikasi ditutup. Tombol Berhenti menghentikan jawaban tanpa menghapus ingatan percakapan. Kalau Claude Code sendiri berhenti, pesan berikutnya memulai percakapan baru, dan garis pembatas menandainya.
+Kalau limit pemakaian Claude habis, percakapan dilanjutkan Antigravity lewat `agy acp`, dan Asisten menampilkan catatan soal itu. Antigravity CLI (`agy`) harus terpasang dan sudah login (`agy login`), dan `GEMINI_API_KEY` diabaikan. Modelnya mengikuti pengaturan `agy`. Percakapan sebelumnya ikut dikirim sebagai teks, tapi dari lampiran hanya yang ada di pesan terakhir. Artinya pesan, file, dan data yang dibaca juga dikirim ke Google. Antigravity hanya mendapat tool Steady, dan perubahan data tetap minta izin. Jangan menambah aturan `allow` untuk `pelacak-belajar` atau mode `always-proceed` di pengaturan `agy`, karena keduanya bisa melewati izin itu. Claude dicoba lagi di percakapan baru.
+
+Percakapan hilang dari layar saat aplikasi ditutup. Tombol Berhenti menghentikan jawaban tanpa menghapus ingatan percakapan. Kalau Claude Code atau Antigravity sendiri berhenti, pesan berikutnya memulai percakapan baru, dan garis pembatas menandainya.
 
 Versi terminalnya:
 

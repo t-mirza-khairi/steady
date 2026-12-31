@@ -1,15 +1,23 @@
 //! Chat with Claude, in the app window or in a terminal (`pelacak-belajar --chat`). Claude Code runs
 //! the agent loop and owns the login; this file passes messages along and asks before a tool changes data.
+//! When Claude's usage limit is reached, the Antigravity CLI takes over the chat.
 use crate::files::AppResult;
 use crate::{commands, files, mcp};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Error, ErrorKind, Result, Write};
+use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+const SERVER: &str = "pelacak-belajar";
 const PREFIX: &str = "mcp__pelacak-belajar__";
+const ANTIGRAVITY_PREFIX: &str = "mcp_pelacak-belajar_";
+/// Arguments Antigravity adds to every tool for its own interface.
+const ANTIGRAVITY_ARGUMENTS: [&str; 4] = ["toolSummary", "toolAction", "explanation", "waitForPreviousTools"];
+
+const HANDED_OVER: &str = "Limit Claude habis. Antigravity (Google) melanjutkan percakapan ini.";
 
 const PROMPT: &str = "Kamu asisten belajar di dalam aplikasi Steady. Jawab dalam bahasa Indonesia yang santai dan ringkas: \
 hasilnya dulu, lalu rincian singkat kalau perlu. Tool yang mengubah data akan dikonfirmasi ke pengguna oleh aplikasi. \
@@ -27,8 +35,12 @@ pub enum Event {
     Text { text: String, blocks: Vec<Block> },
     /// `fields` is `input` with readable labels and one line per array item.
     Ask { id: String, title: String, warning: Option<&'static str>, fields: Vec<(String, Vec<String>)>, input: Value },
-    /// `stopped` means Claude Code itself is gone, and its memory of the chat with it.
+    Note { text: &'static str },
+    /// `stopped` means the assistant's process is gone, and its memory of the chat with it.
     End { error: Option<String>, stopped: bool },
+    /// Claude's usage limit ended the answer. Handled here, so the page never gets it.
+    #[serde(skip)]
+    Limit { reason: String },
 }
 
 /// Part of an answer. `**bold**` stays in the text for the page to split.
@@ -109,36 +121,78 @@ pub fn blocks(text: &str) -> Vec<Block> {
     blocks
 }
 
-fn start(format: &str) -> Result<(Child, ChildStdin, BufReader<ChildStdout>)> {
+type Started = (Child, Link<ChildStdin>, BufReader<ChildStdout>);
+
+fn rules(root: &Path) -> Result<String> {
+    Ok(files::read_optional(&root.join("CLAUDE.md")).map_err(Error::other)?.unwrap_or_default())
+}
+
+fn command(program: &str) -> Command {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    let mut command = Command::new(program);
+    // Apps opened from Finder do not get the shell's PATH.
+    command.env("PATH", format!("{}:{}/.local/bin:/opt/homebrew/bin:/usr/local/bin", var("PATH"), var("HOME")));
+    command
+}
+
+fn spawn(command: &mut Command, agent: Agent, missing: String) -> Result<Started> {
+    let mut process = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| match e.kind() {
+        ErrorKind::NotFound => Error::other(missing),
+        _ => e,
+    })?;
+    let link = Link::new(process.stdin.take().unwrap(), agent);
+    let from = BufReader::new(process.stdout.take().unwrap());
+    Ok((process, link, from))
+}
+
+fn start_claude(format: &str) -> Result<Started> {
     let root = commands::root();
-    let rules = files::read_optional(&root.join("CLAUDE.md")).map_err(Error::other)?.unwrap_or_default();
-    let config = json!({ "mcpServers": { "pelacak-belajar": {
+    let config = json!({ "mcpServers": { SERVER: {
         "command": std::env::current_exe()?, "args": ["--mcp"], "env": { "STUDY_DIR": root },
     } } });
-    let var = |name: &str| std::env::var(name).unwrap_or_default();
-    let mut claude = Command::new("claude")
-        // Apps opened from Finder do not get the shell's PATH.
-        .env("PATH", format!("{}:{}/.local/bin:/opt/homebrew/bin:/usr/local/bin", var("PATH"), var("HOME")))
+    let mut claude = command("claude");
+    claude
         .args(["-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json"])
         // Without saved settings, no allow rule or hook can skip the confirmation.
         .args(["--setting-sources", "", "--permission-mode", "manual", "--permission-prompt-tool", "stdio"])
         .args(["--tools", "", "--disable-slash-commands", "--strict-mcp-config", "--mcp-config", &config.to_string()])
         .args(["--allowedTools", &read_only_tools().join(",")])
-        .args(["--system-prompt", &format!("{PROMPT} {format}\n\n{rules}")])
+        .args(["--system-prompt", &format!("{PROMPT} {format}\n\n{}", rules(&root)?)])
         // A key in the environment would be billed instead of the user's Claude login.
         .env_remove("ANTHROPIC_API_KEY")
         .env_remove("ANTHROPIC_AUTH_TOKEN")
-        .current_dir(&root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| match e.kind() {
-            ErrorKind::NotFound => Error::other(format!("Claude Code atau folder {} tidak ditemukan.", root.display())),
-            _ => e,
-        })?;
-    let to_claude = claude.stdin.take().unwrap();
-    let from_claude = BufReader::new(claude.stdout.take().unwrap());
-    Ok((claude, to_claude, from_claude))
+        .current_dir(&root);
+    spawn(&mut claude, CLAUDE, format!("Claude Code atau folder {} tidak ditemukan.", root.display()))
+}
+
+/// Starts the Antigravity CLI over the Agent Client Protocol and opens a session.
+fn start_antigravity(format: &str) -> Result<Started> {
+    let root = commands::root();
+    // Its own folder, so the agent file stays out of the user's study folder.
+    let folder = std::env::temp_dir().join(format!("steady-antigravity-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join(".agents/agents"))?;
+    // Without the default components the agent has no shell and cannot read the disk.
+    let agent = format!(
+        "---\nname: steady\ndescription: Asisten belajar\nexcludeDefaultComponents: true\ninheritCustomizations: false\n---\n\n{PROMPT} {format}\n\n{}\n",
+        rules(&root)?,
+    );
+    std::fs::write(folder.join(".agents/agents/steady.md"), agent)?;
+    let mut agy = command("agy");
+    // A key in the environment would be billed instead of the user's Google login.
+    agy.args(["acp", "--agent", "steady"]).env_remove("GEMINI_API_KEY").current_dir(&folder);
+    let agent = Agent::Antigravity { session: String::new(), text: String::new() };
+    let (mut process, mut link, mut from) = spawn(&mut agy, agent, "Antigravity CLI (agy) tidak ditemukan.".into())?;
+    let opened = link.open_session(&mut from, &folder, &root);
+    if let Err(e) = opened {
+        end(&mut process);
+        return Err(e);
+    }
+    Ok((process, link, from))
+}
+
+fn end(process: &mut Child) {
+    let _ = process.kill();
+    let _ = process.wait();
 }
 
 pub fn read_only_tools() -> Vec<String> {
@@ -204,13 +258,17 @@ fn ask_event(id: &str, tool: &str, input: &Value) -> Event {
     Event::Ask { id: id.into(), title: title.into(), warning: warning(name), fields, input: input.clone() }
 }
 
-fn parse(line: &str) -> Result<Vec<Event>> {
+fn parse_claude(line: &str, limited: &mut bool) -> Result<Vec<Event>> {
     let event: Value = serde_json::from_str(line)?;
     Ok(match event["type"].as_str().unwrap_or_default() {
         // API errors also arrive as assistant text; the result event reports them.
         "assistant" if event["error"].is_null() => {
             let content = event["message"]["content"].as_array().into_iter().flatten();
-            content.filter_map(|b| b["text"].as_str()).map(|t| Event::Text { text: t.into(), blocks: blocks(t) }).collect()
+            content.filter_map(|b| b["text"].as_str()).map(text_event).collect()
+        }
+        "assistant" => {
+            *limited = event["error"] == "rate_limit";
+            vec![]
         }
         "control_request" => {
             let request = &event["request"];
@@ -220,16 +278,205 @@ fn parse(line: &str) -> Result<Vec<Event>> {
             }
         }
         "result" => {
-            let reason = event["result"].as_str().or(event["subtype"].as_str()).unwrap_or("tanpa keterangan");
-            vec![Event::End { error: (event["is_error"] == true).then(|| reason.into()), stopped: false }]
+            let reason = event["result"].as_str().or(event["subtype"].as_str()).unwrap_or("tanpa keterangan").to_string();
+            let failed = event["is_error"] == true;
+            if std::mem::take(limited) && failed {
+                vec![Event::Limit { reason }]
+            } else {
+                vec![Event::End { error: failed.then_some(reason), stopped: false }]
+            }
         }
         _ => vec![],
     })
 }
 
-fn send(to_claude: &mut impl Write, message: Value) -> Result<()> {
-    writeln!(to_claude, "{message}")?;
-    to_claude.flush()
+fn text_event(text: &str) -> Event {
+    Event::Text { text: text.into(), blocks: blocks(text) }
+}
+
+/// The Steady tool in an Antigravity permission request, or `None` for any other tool.
+fn antigravity_tool(call: &Value) -> Option<(String, Value)> {
+    let (name, input) = match call["name"].as_str()? {
+        "call_mcp_tool" if call["rawInput"]["ServerName"] == SERVER => {
+            (call["rawInput"]["ToolName"].as_str()?, &call["rawInput"]["Arguments"])
+        }
+        name => (name.strip_prefix(ANTIGRAVITY_PREFIX)?, &call["rawInput"]),
+    };
+    mcp::tools().iter().find(|t| t["name"] == name)?;
+    let mut input = input.clone();
+    if let Some(input) = input.as_object_mut() {
+        input.retain(|key, _| !ANTIGRAVITY_ARGUMENTS.contains(&key.as_str()));
+    }
+    Some((name.into(), input))
+}
+
+fn send(to: &mut impl Write, message: Value) -> Result<()> {
+    writeln!(to, "{message}")?;
+    to.flush()
+}
+
+fn send_decision(to: &mut impl Write, id: &str, allow: bool) -> Result<()> {
+    let option = if allow { "allow" } else { "deny" };
+    send(to, json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": { "outcome": "selected", "optionId": option } } }))
+}
+
+pub enum Agent {
+    /// `limited` is set when the usage limit refused the current answer.
+    Claude { limited: bool },
+    /// `text` is the answer so far, because it arrives in pieces.
+    Antigravity { session: String, text: String },
+}
+
+pub const CLAUDE: Agent = Agent::Claude { limited: false };
+
+/// Every prompt has this id, because only one runs at a time.
+const PROMPT_ID: u32 = 3;
+
+/// Talks to one assistant. Keeps the chat as text, so another assistant can take it over.
+pub struct Link<W> {
+    to: W,
+    agent: Agent,
+    history: String,
+    last: Value,
+}
+
+impl<W: Write> Link<W> {
+    pub fn new(to: W, agent: Agent) -> Self {
+        Link { to, agent, history: String::new(), last: Value::Null }
+    }
+
+    fn open_session(&mut self, from: &mut impl BufRead, folder: &Path, root: &Path) -> Result<()> {
+        let mut call = |id: u32, method: &str, params: Value| -> Result<Value> {
+            send(&mut self.to, json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
+            for line in from.by_ref().lines() {
+                let mut reply: Value = serde_json::from_str(&line?)?;
+                if reply["id"] == id {
+                    return match reply["error"]["message"].as_str() {
+                        Some(error) => Err(Error::other(format!("Antigravity: {error}"))),
+                        None => Ok(reply["result"].take()),
+                    };
+                }
+            }
+            Err(Error::other("Antigravity berhenti sebelum siap."))
+        };
+        call(1, "initialize", json!({ "protocolVersion": 1, "clientCapabilities": {} }))?;
+        let opened = call(2, "session/new", json!({
+            "cwd": folder,
+            "mcpServers": [{
+                "name": SERVER, "command": std::env::current_exe()?, "args": ["--mcp"],
+                "env": [{ "name": "STUDY_DIR", "value": root }],
+            }],
+            // Otherwise the agent has to read the tool descriptions from disk, which it cannot.
+            "_meta": { "antigravity": { "eagerMcpServers": [SERVER] } },
+        }))?;
+        let id = opened["sessionId"].as_str().ok_or_else(|| Error::other("Antigravity tidak membuka percakapan."))?;
+        self.agent = Agent::Antigravity { session: id.into(), text: String::new() };
+        Ok(())
+    }
+
+    fn send_message(&mut self, content: Value) -> Result<()> {
+        let text = match &content {
+            Value::String(text) => text.clone(),
+            _ => content.as_array().into_iter().flatten().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
+        };
+        self.history += &format!("Pengguna: {text}\n\n");
+        match &self.agent {
+            Agent::Claude { .. } => send(&mut self.to, json!({ "type": "user", "message": { "role": "user", "content": content } }))?,
+            Agent::Antigravity { .. } => self.prompt(acp_content(&content))?,
+        }
+        self.last = content;
+        Ok(())
+    }
+
+    fn prompt(&mut self, content: Vec<Value>) -> Result<()> {
+        let Agent::Antigravity { session, .. } = &self.agent else { return Ok(()) };
+        let params = json!({ "sessionId": session, "prompt": content });
+        send(&mut self.to, json!({ "jsonrpc": "2.0", "id": PROMPT_ID, "method": "session/prompt", "params": params }))
+    }
+
+    /// Answers the last message of a chat that `old` could not finish.
+    fn take_over<O>(&mut self, old: &mut Link<O>) -> Result<()> {
+        self.history = std::mem::take(&mut old.history);
+        self.last = old.last.take();
+        let history = format!(
+            "Kamu melanjutkan percakapan dari asisten lain. Ini isinya sampai sekarang; jangan ulangi perubahan yang sudah diizinkan.\n\n{}Jawab pesan terakhir pengguna, yang diulang di bawah ini.",
+            self.history,
+        );
+        let mut content = vec![json!({ "type": "text", "text": history })];
+        content.extend(acp_content(&self.last));
+        self.prompt(content)
+    }
+
+    fn send_answer(&mut self, id: &str, input: &Value, allow: bool) -> Result<()> {
+        self.history += &format!("Pengguna {}: {input}\n\n", if allow { "mengizinkan" } else { "menolak" });
+        if let Agent::Antigravity { .. } = self.agent {
+            return send_decision(&mut self.to, id, allow);
+        }
+        let decision = if allow {
+            json!({ "behavior": "allow", "updatedInput": input })
+        } else {
+            json!({ "behavior": "deny", "message": "Pengguna menolak." })
+        };
+        send(&mut self.to, json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": decision } }))
+    }
+
+    fn interrupt(&mut self) -> Result<()> {
+        let request = match &self.agent {
+            Agent::Claude { .. } => json!({ "type": "control_request", "request_id": "stop", "request": { "subtype": "interrupt" } }),
+            Agent::Antigravity { session, .. } => json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": session } }),
+        };
+        send(&mut self.to, request)
+    }
+
+    fn read(&mut self, line: &str) -> Result<Vec<Event>> {
+        let events = match &mut self.agent {
+            Agent::Claude { limited } => parse_claude(line, limited)?,
+            Agent::Antigravity { text, .. } => read_antigravity(line, text, &mut self.to)?,
+        };
+        for event in &events {
+            match event {
+                Event::Text { text, .. } => self.history += &format!("Asisten: {text}\n\n"),
+                Event::Ask { title, .. } => self.history += &format!("Asisten minta izin: {title}\n"),
+                _ => {}
+            }
+        }
+        Ok(events)
+    }
+}
+
+/// Answers permission requests that the user need not see: reading is allowed, anything outside Steady is not.
+fn read_antigravity(line: &str, text: &mut String, to: &mut impl Write) -> Result<Vec<Event>> {
+    let message: Value = serde_json::from_str(line)?;
+    let update = &message["params"]["update"];
+    let mut events = vec![];
+    let end = match message["method"].as_str() {
+        Some("session/update") if update["sessionUpdate"] == "agent_message_chunk" => {
+            *text += update["content"]["text"].as_str().unwrap_or_default();
+            return Ok(events);
+        }
+        Some("session/update") if update["sessionUpdate"] == "tool_call" => None,
+        Some("session/request_permission") => {
+            let id = message["id"].as_str().ok_or_else(|| Error::other("Antigravity mengirim permintaan yang tidak dikenal."))?;
+            match antigravity_tool(&message["params"]["toolCall"]) {
+                Some((tool, _)) if read_only_tools().contains(&format!("{PREFIX}{tool}")) => send_decision(to, id, true)?,
+                Some((tool, input)) => events.push(ask_event(id, &tool, &input)),
+                None => send_decision(to, id, false)?,
+            }
+            None
+        }
+        None if message["id"] == PROMPT_ID => {
+            let reason = message["error"]["message"].as_str().or(message["result"]["stopReason"].as_str()).unwrap_or("tanpa keterangan");
+            Some(Event::End { error: (reason != "end_turn").then(|| reason.into()), stopped: false })
+        }
+        Some(_) if !message["id"].is_null() => return Err(Error::other("Antigravity mengirim permintaan yang tidak dikenal.")),
+        _ => return Ok(events),
+    };
+    let said = std::mem::take(text);
+    if !said.trim().is_empty() {
+        events.insert(0, text_event(said.trim()));
+    }
+    events.extend(end);
+    Ok(events)
 }
 
 /// A file the page has already read. `data` is plain text for `Text` and base64 for the others.
@@ -275,24 +522,35 @@ pub fn content(text: &str, files: &[Attachment]) -> Value {
     content.into()
 }
 
-fn send_message(to_claude: &mut impl Write, content: Value) -> Result<()> {
-    send(to_claude, json!({ "type": "user", "message": { "role": "user", "content": content } }))
-}
-
-fn send_answer(to_claude: &mut impl Write, id: &str, input: &Value, allow: bool) -> Result<()> {
-    let decision = if allow {
-        json!({ "behavior": "allow", "updatedInput": input })
-    } else {
-        json!({ "behavior": "deny", "message": "Pengguna menolak." })
-    };
-    send(to_claude, json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": decision } }))
+/// The same message as `content`, in the form the Agent Client Protocol takes.
+fn acp_content(content: &Value) -> Vec<Value> {
+    let Some(blocks) = content.as_array() else { return vec![json!({ "type": "text", "text": content })] };
+    let mut result = vec![];
+    for (i, block) in blocks.iter().enumerate() {
+        let source = &block["source"];
+        match block["type"].as_str() {
+            Some("image") => result.push(json!({ "type": "image", "mimeType": source["media_type"], "data": source["data"] })),
+            Some("document") => {
+                let (key, extension) = if source["type"] == "text" { ("text", "txt") } else { ("blob", "pdf") };
+                // The name goes in the text, because it may not be valid in a URI.
+                result.push(json!({ "type": "text", "text": format!("File {}:", shown(&block["title"])) }));
+                result.push(json!({ "type": "resource", "resource": {
+                    "uri": format!("file:///lampiran-{i}.{extension}"), "mimeType": source["media_type"], key: source["data"],
+                } }));
+            }
+            _ => result.push(block.clone()),
+        }
+    }
+    result
 }
 
 // App window
 
 struct Running {
-    claude: Child,
-    to_claude: ChildStdin,
+    process: Child,
+    link: Link<ChildStdin>,
+    /// The user stopped the current answer, so no other assistant may continue it.
+    stopped: bool,
 }
 
 #[derive(Default)]
@@ -300,73 +558,112 @@ pub struct Chat(Mutex<Option<Running>>);
 
 fn stop(running: Option<Running>) {
     if let Some(mut r) = running {
-        let _ = r.claude.kill();
-        let _ = r.claude.wait();
+        end(&mut r.process);
     }
 }
 
-/// Sends Claude's events to the window until this process ends or is replaced by a new chat.
-fn forward(app: AppHandle, id: u32, from_claude: impl BufRead) {
+/// Sends the assistant's events to the window until its process ends or is replaced by a new chat.
+fn forward(app: AppHandle, mut id: u32, from: BufReader<ChildStdout>) {
     let chat = app.state::<Chat>();
-    let mut error = "Claude Code berhenti.".to_string();
-    for line in from_claude.lines() {
-        let events = match line.and_then(|l| parse(&l)) {
+    let mut error = "Asisten berhenti.".to_string();
+    let mut lines = from.lines();
+    while let Some(line) = lines.next() {
+        let mut running = chat.0.lock().unwrap();
+        let Some(r) = running.as_mut().filter(|r| r.process.id() == id) else { return };
+        let events = match line.and_then(|l| r.link.read(&l)) {
             Ok(events) => events,
             Err(e) => {
                 error = e.to_string();
                 break;
             }
         };
-        let running = chat.0.lock().unwrap();
-        if running.as_ref().is_none_or(|r| r.claude.id() != id) {
-            return;
-        }
+        let mut limit = None;
         for event in events {
-            let _ = app.emit("chat", event);
+            match event {
+                Event::Limit { reason } => limit = Some(reason),
+                event => drop(app.emit("chat", event)),
+            }
         }
+        drop(running);
+        let Some(reason) = limit else { continue };
+
+        // Starting takes seconds, so the chat stays unlocked and can be stopped or reset meanwhile.
+        let started = start_antigravity(WINDOW_FORMAT);
+        let mut running = chat.0.lock().unwrap();
+        let current = running.as_mut().filter(|r| r.process.id() == id);
+        let failure = match (started, current) {
+            (Ok((process, mut link, from)), Some(r)) if !r.stopped => {
+                // A failed write means the process is gone, which the next read reports.
+                let _ = link.take_over(&mut r.link);
+                id = process.id();
+                stop(running.replace(Running { process, link, stopped: false }));
+                lines = from.lines();
+                let _ = app.emit("chat", Event::Note { text: HANDED_OVER });
+                continue;
+            }
+            (Ok((mut process, ..)), current) => {
+                end(&mut process);
+                if current.is_none() {
+                    return;
+                }
+                reason
+            }
+            (Err(_), None) => return,
+            (Err(e), Some(_)) => no_fallback(&reason, &e),
+        };
+        let _ = app.emit("chat", Event::End { error: Some(failure), stopped: false });
     }
     let mut running = chat.0.lock().unwrap();
-    if running.as_ref().is_some_and(|r| r.claude.id() == id) {
+    if running.as_ref().is_some_and(|r| r.process.id() == id) {
         stop(running.take());
         let _ = app.emit("chat", Event::End { error: Some(error), stopped: true });
     }
 }
 
-/// Writes to the running chat. A failed write means Claude Code is gone, so the next message starts a new one.
-fn deliver(running: &mut Option<Running>, write: impl FnOnce(&mut ChildStdin) -> Result<()>) -> AppResult<()> {
+fn no_fallback(reason: &str, error: &Error) -> String {
+    format!("{reason}. Antigravity juga tidak bisa dipakai: {error}")
+}
+
+/// Writes to the running chat. A failed write means the assistant is gone, so the next message starts a new one.
+fn deliver(running: &mut Option<Running>, write: impl FnOnce(&mut Running) -> Result<()>) -> AppResult<()> {
     let r = running.as_mut().ok_or("Percakapan ini sudah berakhir.")?;
-    write(&mut r.to_claude).map_err(|_| {
+    write(r).map_err(|_| {
         stop(running.take());
-        "Claude Code berhenti, jadi ini belum terkirim. Kirim pesan untuk memulai lagi.".into()
+        "Asisten berhenti, jadi ini belum terkirim. Kirim pesan untuk memulai lagi.".into()
     })
 }
 
-/// Returns whether this message started a new Claude Code, which remembers nothing from before.
+/// Returns whether this message started a new assistant, which remembers nothing from before.
 #[tauri::command(async)]
 pub fn chat_send(app: AppHandle, chat: State<Chat>, text: String, files: Vec<Attachment>) -> AppResult<bool> {
     let content = content(&text, &files);
     let mut running = chat.0.lock().unwrap();
     let is_new = running.is_none();
     if is_new {
-        let (claude, to_claude, from_claude) = start(WINDOW_FORMAT).map_err(|e| e.to_string())?;
-        let id = claude.id();
-        *running = Some(Running { claude, to_claude });
-        std::thread::spawn(move || forward(app, id, from_claude));
+        let (process, link, from) = start_claude(WINDOW_FORMAT).map_err(|e| e.to_string())?;
+        let id = process.id();
+        *running = Some(Running { process, link, stopped: false });
+        std::thread::spawn(move || forward(app, id, from));
     }
-    deliver(&mut running, |to_claude| send_message(to_claude, content))?;
+    deliver(&mut running, |r| {
+        r.stopped = false;
+        r.link.send_message(content)
+    })?;
     Ok(is_new)
 }
 
 #[tauri::command(async)]
 pub fn chat_answer(chat: State<Chat>, id: String, input: Value, allow: bool) -> AppResult<()> {
-    deliver(&mut chat.0.lock().unwrap(), |to_claude| send_answer(to_claude, &id, &input, allow))
+    deliver(&mut chat.0.lock().unwrap(), |r| r.link.send_answer(&id, &input, allow))
 }
 
-/// Ends the current answer. Claude Code keeps running and remembers the chat; its result event follows.
+/// Ends the current answer. The assistant keeps running and remembers the chat; its last event follows.
 #[tauri::command(async)]
 pub fn chat_stop(chat: State<Chat>) -> AppResult<()> {
-    let request = json!({ "type": "control_request", "request_id": "stop", "request": { "subtype": "interrupt" } });
-    deliver(&mut chat.0.lock().unwrap(), |to_claude| send(to_claude, request))
+    deliver(&mut chat.0.lock().unwrap(), |r| {
+        r.stopped = true;
+        r.link.interrupt()
+    })
 }
 
 #[tauri::command(async)]
@@ -377,11 +674,19 @@ pub fn chat_reset(chat: State<Chat>) {
 // Terminal
 
 pub fn run() -> Result<()> {
-    let (mut claude, to_claude, from_claude) = start(TERMINAL_FORMAT)?;
+    let (mut claude, link, from) = start_claude(TERMINAL_FORMAT)?;
+    let mut antigravity = None;
     println!("Steady chat. Ketik /keluar untuk selesai.");
-    let result = converse(std::io::stdin().lock(), std::io::stdout(), to_claude, from_claude);
-    // converse dropped Claude's stdin, which tells it to exit.
+    let result = converse(std::io::stdin().lock(), std::io::stdout(), link, from, || {
+        let (process, link, from) = start_antigravity(TERMINAL_FORMAT)?;
+        antigravity = Some(process);
+        Ok((link, from))
+    });
+    // converse dropped their stdin, which tells them to exit.
     claude.wait()?;
+    if let Some(mut process) = antigravity {
+        process.wait()?;
+    }
     result
 }
 
@@ -393,18 +698,21 @@ fn ask(user: &mut impl BufRead, screen: &mut impl Write, question: &str) -> Resu
     Ok((user.read_line(&mut line)? > 0).then(|| line.trim().to_string()))
 }
 
-pub fn converse(mut user: impl BufRead, mut screen: impl Write, mut to_claude: impl Write, from_claude: impl BufRead) -> Result<()> {
-    let mut lines = from_claude.lines();
+/// `fallback` starts the assistant that takes over when Claude's usage limit is reached.
+pub fn converse<W: Write, R: BufRead>(
+    mut user: impl BufRead, mut screen: impl Write, mut link: Link<W>, from: R, mut fallback: impl FnMut() -> Result<(Link<W>, R)>,
+) -> Result<()> {
+    let mut lines = from.lines();
     while let Some(text) = ask(&mut user, &mut screen, "\nKamu: ")? {
         match text.as_str() {
             "" => continue,
             "/keluar" => break,
-            _ => send_message(&mut to_claude, content(&text, &[]))?,
+            _ => link.send_message(content(&text, &[]))?,
         }
         let mut answering = true;
         while answering {
-            let line = lines.next().ok_or_else(|| Error::other("Claude Code berhenti sebelum menjawab."))??;
-            for event in parse(&line)? {
+            let line = lines.next().ok_or_else(|| Error::other("Asisten berhenti sebelum menjawab."))??;
+            for event in link.read(&line)? {
                 match event {
                     Event::Text { text, .. } => writeln!(screen, "\nSteady: {text}")?,
                     Event::Ask { id, title, warning, fields, input } => {
@@ -425,8 +733,20 @@ pub fn converse(mut user: impl BufRead, mut screen: impl Write, mut to_claude: i
                             }
                         }
                         let answer = ask(&mut user, &mut screen, "Izinkan? (y/t) ")?.unwrap_or_default().to_lowercase();
-                        send_answer(&mut to_claude, &id, &input, ["y", "ya"].contains(&answer.as_str()))?;
+                        link.send_answer(&id, &input, ["y", "ya"].contains(&answer.as_str()))?;
                     }
+                    Event::Note { text } => writeln!(screen, "\n{text}")?,
+                    Event::Limit { reason } => match fallback() {
+                        Ok((mut new, from)) => {
+                            new.take_over(&mut link)?;
+                            (link, lines) = (new, from.lines());
+                            writeln!(screen, "\n{HANDED_OVER}")?;
+                        }
+                        Err(e) => {
+                            writeln!(screen, "\nGagal: {}", no_fallback(&reason, &e))?;
+                            answering = false;
+                        }
+                    },
                     Event::End { error, .. } => {
                         if let Some(reason) = error {
                             writeln!(screen, "\nGagal: {reason}")?;

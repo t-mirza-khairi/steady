@@ -887,7 +887,7 @@ fn chat_asks_before_changing_data() {
         json!({ "type": "result", "is_error": true, "result": "Kuota habis" }));
     let chat = |typed: &str| {
         let (mut screen, mut sent) = (Vec::new(), Vec::new());
-        chat::converse(typed.as_bytes(), &mut screen, &mut sent, events.as_bytes()).unwrap();
+        chat::converse(typed.as_bytes(), &mut screen, chat::Link::new(&mut sent, chat::CLAUDE), events.as_bytes(), || unreachable!()).unwrap();
         let sent: Vec<Value> = String::from_utf8(sent).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         (String::from_utf8(screen).unwrap(), sent)
     };
@@ -902,6 +902,49 @@ fn chat_asks_before_changing_data() {
     }
 }
 
+#[test]
+fn chat_continues_with_antigravity_at_the_limit() {
+    let lines = |events: &[Value]| events.iter().map(|e| format!("{e}\n")).collect::<String>();
+    let claude = lines(&[
+        json!({ "type": "assistant", "error": "rate_limit", "message": { "content": [{ "type": "text", "text": "You've hit your 5-hour limit" }] } }),
+        json!({ "type": "result", "is_error": true, "result": "You've hit your 5-hour limit" }),
+    ]);
+    let chunk = |text: &str| json!({ "method": "session/update", "params": { "update": { "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": text } } } });
+    let request = |id: &str, name: &str, input: Value| json!({ "method": "session/request_permission", "id": id, "params": { "toolCall": { "name": name, "rawInput": input } } });
+    let antigravity = lines(&[
+        chunk("Se"), chunk("bentar"),
+        request("1", "mcp_pelacak-belajar_today", json!({ "toolSummary": "x" })),
+        request("2", "run_command", json!({ "CommandLine": "rm -rf ~" })),
+        request("3", "mcp_pelacak-belajar_start_session", json!({ "category": "Rust", "toolSummary": "x" })),
+        request("4", "call_mcp_tool", json!({ "ServerName": "lain", "ToolName": "today", "Arguments": {} })),
+        chunk("Beres"),
+        json!({ "id": 3, "result": { "stopReason": "end_turn" } }),
+    ]);
+    let (mut screen, mut to_claude, mut to_antigravity) = (Vec::new(), Vec::new(), Vec::new());
+    let agent = chat::Agent::Antigravity { session: "s1".into(), text: String::new() };
+    let mut started = Some((chat::Link::new(&mut to_antigravity, agent), antigravity.as_bytes()));
+    let link = chat::Link::new(&mut to_claude, chat::CLAUDE);
+    chat::converse("mulai Rust\ny\n".as_bytes(), &mut screen, link, claude.as_bytes(), || Ok(started.take().unwrap())).unwrap();
+
+    let screen = String::from_utf8(screen).unwrap();
+    assert!(screen.contains("Limit Claude habis") && screen.contains("Steady: Sebentar") && screen.contains("Steady: Beres"), "{screen}");
+    // Only the Steady tool that changes data reaches the user, without Antigravity's own arguments.
+    assert!(screen.matches("minta izin").count() == 1 && screen.contains("Kategori: \"Rust\"") && !screen.contains("toolSummary"), "{screen}");
+    let sent: Vec<Value> = String::from_utf8(to_antigravity).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(sent[0]["params"]["sessionId"], "s1");
+    assert!(sent[0]["params"]["prompt"][0]["text"].as_str().unwrap().contains("Pengguna: mulai Rust"));
+    assert_eq!(sent[0]["params"]["prompt"][1]["text"], "mulai Rust");
+    let decisions: Vec<_> = sent[1..].iter().map(|m| (m["id"].as_str().unwrap(), m["result"]["outcome"]["optionId"].as_str().unwrap())).collect();
+    assert_eq!(decisions, [("1", "allow"), ("2", "deny"), ("3", "allow"), ("4", "deny")]);
+
+    // Without Antigravity, the limit is still reported.
+    let mut screen = Vec::new();
+    let link = chat::Link::new(Vec::new(), chat::CLAUDE);
+    chat::converse("halo\n".as_bytes(), &mut screen, link, claude.as_bytes(), || Err(std::io::Error::other("agy tidak ada"))).unwrap();
+    let screen = String::from_utf8(screen).unwrap();
+    assert!(screen.contains("Gagal: You've hit your 5-hour limit") && screen.contains("agy tidak ada"), "{screen}");
+}
+
 /// What the terminal shows when Claude asks for `tool`, answered with no.
 fn permission_card(tool: &str, input: Value) -> String {
     let request = json!({ "type": "control_request", "request_id": "r1", "request": {
@@ -909,7 +952,7 @@ fn permission_card(tool: &str, input: Value) -> String {
     } });
     let events = format!("{request}\n{}\n", json!({ "type": "result", "is_error": false }));
     let mut screen = Vec::new();
-    chat::converse("ubah\nt\n".as_bytes(), &mut screen, Vec::new(), events.as_bytes()).unwrap();
+    chat::converse("ubah\nt\n".as_bytes(), &mut screen, chat::Link::new(Vec::new(), chat::CLAUDE), events.as_bytes(), || unreachable!()).unwrap();
     String::from_utf8(screen).unwrap()
 }
 
