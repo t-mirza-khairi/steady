@@ -443,6 +443,45 @@ fn adds_materials_without_overwriting() {
 }
 
 #[test]
+fn practice_video_gets_a_safe_name_and_is_never_overwritten() {
+    let d = copy_data();
+    let now = date("2027-01-20").and_hms_opt(19, 5, 9).unwrap();
+    presentations::save_video(&d, "../Teorema: Green\n\"2\"", b"video", now).unwrap();
+    let saved = d.join("video/2027-01-20 19.05.09 .. Teorema Green \"2\".mp4");
+    assert_eq!(fs::read(&saved).unwrap(), b"video");
+    assert!(presentations::save_video(&d, "../Teorema: Green\n\"2\"", b"lain", now).is_err());
+    assert_eq!(fs::read(&saved).unwrap(), b"video");
+    presentations::save_video(&d, &"é".repeat(300), b"video", now).unwrap();
+}
+
+#[test]
+fn splits_the_suggested_fix_from_the_feedback() {
+    let parse = |s: &str| presentations::parse_feedback(s).map(|f| (f.text, f.fix));
+    assert_eq!(parse("Contohnya jelas.\n- Tanpa kesimpulan\n\n**Perbaiki:** Tutup dengan satu kalimat.\n"), Ok(("Contohnya jelas.\n- Tanpa kesimpulan".into(), "Tutup dengan satu kalimat.".into())));
+    assert_eq!(parse("Contohnya jelas."), Ok(("Contohnya jelas.".into(), String::new())));
+    assert!(parse("TIDAK TERDENGAR.").is_err());
+    assert!(parse(" ").is_err());
+}
+
+#[test]
+fn one_question_to_antigravity_returns_the_whole_answer() {
+    let ask = |events: &str| {
+        let mut sent = vec![];
+        let agent = chat::Agent::Antigravity { session: "s1".into(), text: String::new() };
+        let audio = json!([{ "type": "audio", "mimeType": "audio/mp4", "data": "QUJD" }]);
+        let answer = chat::Link::new(&mut sent, agent).answer(audio, events.as_bytes()).map_err(|e| e.to_string());
+        let sent: Value = serde_json::from_slice(&sent).unwrap();
+        assert_eq!(sent["params"]["prompt"], json!([{ "type": "audio", "mimeType": "audio/mp4", "data": "QUJD" }]));
+        answer
+    };
+    let chunk = |text: &str| json!({ "method": "session/update", "params": { "update": { "sessionUpdate": "agent_message_chunk", "content": { "text": text } } } });
+    let end = |reason: &str| json!({ "id": 3, "result": { "stopReason": reason } });
+    assert_eq!(ask(&format!("{}\n{}\n{}\n", chunk("Sudah "), chunk("jelas."), end("end_turn"))), Ok("Sudah jelas.".into()));
+    assert!(ask(&format!("{}\n{}\n", chunk("Sudah"), end("refusal"))).unwrap_err().contains("refusal"));
+    assert!(ask(&format!("{}\n", chunk("Sudah"))).is_err());
+}
+
+#[test]
 fn presentation_focus_changes_every_practised_week() {
     let d = copy_data();
     let practice = |focus: &str, fix: &str| presentations::PracticeForm {

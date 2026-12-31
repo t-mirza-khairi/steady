@@ -6,7 +6,7 @@ const MAX_BYTES = 20_000_000;
 const MAX_TEXT = 300_000;
 const MAX_SIDE = 2000;
 
-const base64 = (blob: Blob) =>
+export const base64 = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve((reader.result as string).split(",")[1]);

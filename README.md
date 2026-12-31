@@ -14,7 +14,7 @@ Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap di fold
 
 ## Server MCP
 
-Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, kecuali membuka dan menambah file materi (hanya di aplikasi) dan mengganti nama gerakan gym (hanya di MCP, termasuk lewat Asisten), dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
+Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, kecuali membuka dan menambah file materi serta merekam dan menganalisis latihan presentasi (hanya di aplikasi) dan mengganti nama gerakan gym (hanya di MCP, termasuk lewat Asisten), dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
 
 ```bash
 claude mcp add --scope user pelacak-belajar -- "$HOME/mirza/Developments/projects/steady/Steady.app/Contents/MacOS/pelacak-belajar" --mcp
@@ -40,12 +40,19 @@ Versi terminalnya, yang selalu mulai dengan model bawaan Claude:
 "$HOME/mirza/Developments/projects/steady/Steady.app/Contents/MacOS/pelacak-belajar" --chat
 ```
 
+## Rekaman latihan presentasi
+
+Kalau "Rekam video" dicentang, kamera dan mikrofon merekam selama latihan. macOS meminta izin saat pertama kali dipakai. Setelah "Selesai bicara", videonya bisa diputar. "Simpan latihan" juga menyimpan videonya di `video/`, sekitar 110 MB untuk 10 menit, dan "Buang latihan" membuang keduanya. Menghapus latihan dari riwayat tidak menghapus videonya; hapus filenya di Finder.
+
+Tombol Analisa mengirim suara latihan, beberapa gambar diam (sekitar 12 kalau targetnya tercapai), topik, fokus, dan durasinya ke Google lewat Antigravity (`agy`). Videonya tidak dikirim, dan tanpa tombol itu tidak ada yang dikirim. Di sini Antigravity tidak mendapat tool Steady atau aturan dari `~/Kuliah/CLAUDE.md`. Yang dipakai model bawaan `agy`, dan model itu harus bisa menerima suara, misalnya Gemini. Masukannya hilang setelah latihan disimpan; yang tercatat hanya satu hal yang diperbaiki. Gerakan tangan dan slide tidak bisa dinilai dari gambar diam.
+
 ## File data
 
 | File | Isi |
 |---|---|
 | `tugas.md` | Tabel tugas. Kolom "Tanggal selesai" ditambahkan di kanan saat pertama kali diubah. |
 | `data/steady.db` | Sesi, timer yang berjalan, kategori tambahan, skor, latihan presentasi, hari lab, latihan bahasa Inggris, gym, berat badan, dan pengingat yang belum muncul |
+| `video/` | Rekaman latihan presentasi, dinamai menurut waktu simpan dan topiknya. Tidak dicadangkan. |
 | `data/last-reminder.txt`, `data/last-start-reminder.txt`, `data/last-timer-reminder.txt` | Pengingat terakhir, supaya tidak muncul dua kali. Tidak dicadangkan. |
 | `data/.lock` | Kunci supaya aplikasi dan server MCP tidak menulis `tugas.md` bersamaan. Selalu kosong. |
 | `data/backups/` | `steady.db.YYYYMMDD` dibuat sebelum perubahan pertama tiap hari, 30 terakhir disimpan. `tugas.md` disalin sebelum setiap perubahan dan tidak dihapus otomatis. |
@@ -78,7 +85,7 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Persentase H-2 menghitung tugas yang selesai dengan tanggal, dan tugas belum selesai yang sudah lewat deadline pribadi.
 - Video minggu ini = file video di `video/` yang waktu ubahnya minggu ini. Commit = semua branch di semua repo dalam `rust/`.
 - Fokus latihan presentasi berganti tiap minggu yang ada latihannya, urut seperti README. Minggu tanpa latihan tidak melewatkan fokus.
-- Latihan presentasi yang sedang berjalan belum disimpan, jadi hilang kalau aplikasi ditutup. Latihan tidak dihitung sebagai video atau jam belajar.
+- Latihan presentasi yang sedang berjalan belum disimpan, jadi hilang kalau aplikasi ditutup. Latihan tidak dihitung sebagai jam belajar. Rekaman yang disimpan dihitung sebagai video minggu ini.
 - Pengingat data praktikum muncul di Hari ini pada hari lab dan tetap ada sampai ditandai atau sampai lab berikutnya. Paling awal 18 Januari 2027, dan tidak pernah untuk lab sebelum harinya diatur.
 - Hari latihan bahasa Inggris ditandai sendiri, karena Steady tidak tersambung ke Duolingo atau Stimuler. Hanya minggu ini yang bisa diubah, dan latihannya tidak dihitung sebagai jam belajar.
 - Latihan gym tidak dihitung sebagai jam belajar. Set terbaik = beban terberat, lalu repetisi terbanyak. Kalau nama gerakan diganti ke nama yang sudah ada, riwayat keduanya digabung.
