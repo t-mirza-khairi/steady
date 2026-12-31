@@ -1,6 +1,6 @@
 //! Commands called by the frontend and the MCP server.
 use crate::files::{file_name, folder_entries, AppResult};
-use crate::{chat, english, gym, labs, materials, presentations, records, reminder, review, plan, assignments};
+use crate::{chat, english, gym, labs, materials, presentations, records, reminder, review, plan, assignments, widget};
 use chrono::{DateTime, Days, Local, NaiveDate, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -465,10 +465,15 @@ pub fn describe(tool: &str, id: i64) -> AppResult<Option<String>> {
     Ok(Some(found.unwrap_or("tidak ditemukan".into())))
 }
 
-/// Checks every half minute, because a single long sleep would drift while the Mac sleeps.
+/// Shows notifications and keeps the widget current. Checks every half minute, because a single long sleep would drift while the Mac sleeps.
 fn remind(app: tauri::AppHandle) {
     let mut last_errors: [String; 4] = Default::default();
     loop {
+        match widget::update(&root(), Local::now()) {
+            Ok(true) => widget::reload(),
+            Ok(false) => {}
+            Err(e) => eprintln!("{e}"),
+        }
         std::thread::sleep(std::time::Duration::from_secs(30));
         // macOS shows no banner for the app in front, so wait until another app is.
         if app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false)) {

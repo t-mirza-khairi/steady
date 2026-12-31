@@ -1,5 +1,5 @@
 //! Every test uses a copy of the data in a temporary folder, never ~/Kuliah.
-use crate::{english, gym, labs, materials, presentations, records::*, reminder, review, chat, commands, mcp, plan, assignments};
+use crate::{english, gym, labs, materials, presentations, records::*, reminder, review, chat, commands, mcp, plan, assignments, widget};
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 use serde_json::{json, Value};
 use std::fs;
@@ -1222,4 +1222,39 @@ fn chat_puts_files_in_the_message() {
     ]));
     // A file alone is a message too, without an empty text the API would refuse.
     assert_eq!(chat::content("", &all[1..2]).as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn widget_file_follows_the_data() {
+    let d = copy_data();
+    let at = |s: &str| Local.from_local_datetime(&s.parse().unwrap()).unwrap();
+    let read = || serde_json::from_str::<Value>(&fs::read_to_string(d.join("data/widget.json")).unwrap()).unwrap();
+
+    let evening = at("2027-01-19T20:00:00");
+    assert!(widget::update(&d, evening).unwrap());
+    assert!(!widget::update(&d, evening).unwrap(), "nothing changed, so macOS is not asked to redraw");
+    let today = &read()["Ok"];
+    assert_eq!(today["day"], "Selasa");
+    assert_eq!((&today["minutes"], &today["session"], &today["urgent"]), (&json!(0), &Value::Null, &Value::Null));
+    assert!(today["planned"].as_u64().unwrap() > 0);
+    assert_eq!(today["until"], at("2027-01-20T00:00:00").timestamp());
+
+    // Personal deadlines on the 22nd and 23rd: 3 days left is urgent, 4 is not.
+    assignments::add(&d, form("Nanti", "2027-01-25")).unwrap();
+    widget::update(&d, evening).unwrap();
+    assert_eq!(read()["Ok"]["urgent"], Value::Null);
+    assignments::add(&d, form("Dekat", "2027-01-24")).unwrap();
+    start(&d, "Rust".into(), evening).unwrap();
+    assert!(widget::update(&d, evening).unwrap());
+    assert_eq!(read()["Ok"]["urgent"], json!({ "name": "Dekat", "days_left": 3 }));
+    assert_eq!(read()["Ok"]["session"], json!({ "start": evening.timestamp(), "category": "Rust" }));
+
+    save_session(&d, evening + Duration::minutes(30), 30).unwrap();
+    widget::update(&d, evening).unwrap();
+    assert_eq!(read()["Ok"]["minutes"], 30);
+
+    // An unreadable file shows as an error instead of old data.
+    fs::write(d.join("tugas.md"), "rusak").unwrap();
+    assert!(widget::update(&d, evening).unwrap());
+    assert!(read()["Err"].as_str().unwrap().contains("tugas.md"));
 }

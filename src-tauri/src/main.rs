@@ -14,6 +14,7 @@ mod mcp;
 mod plan;
 mod presentations;
 mod assignments;
+mod widget;
 #[cfg(test)]
 mod tests;
 
