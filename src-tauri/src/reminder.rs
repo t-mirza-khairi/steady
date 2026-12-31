@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 /// Shortly before studying starts.
-// shortcut: these times are fixed here, like `startMinute` in the frontend. Change both if the study times change.
+// shortcut: these times are fixed here, count back from `plan::study_start` if the study times move much.
 fn time(day: Weekday) -> NaiveTime {
     let (h, m) = if day == Weekday::Sun { (8, 30) } else { (18, 30) };
     NaiveTime::from_hms_opt(h, m, 0).unwrap()
@@ -77,7 +77,8 @@ pub fn take(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> {
 /// Today's blocks at the first check after studying starts, unless the timer runs or the planned minutes are done.
 pub fn take_start(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> {
     let today = now.date();
-    if now.time() < plan::study_start(root, today)? || !is_new(root, "last-start-reminder.txt", &today.to_string())? {
+    let Some(start) = plan::blocks_start(root, today)? else { return Ok(None) };
+    if now.time() < start || !is_new(root, "last-start-reminder.txt", &today.to_string())? {
         return Ok(None);
     }
     let blocks = plan::day_blocks(root, today)?;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    todaysMinutes, formatMinutes, today, isUrgent, daysLeft, daysLeftText, formatDate, formatTime, startMinute, assignments, clock, hours, onTime,
+    todaysMinutes, formatMinutes, today, isUrgent, daysLeft, daysLeftText, formatDate, formatTime, minuteOfDay, assignments, clock, hours, onTime,
     output, sum, week, ICONS, COLORS, dueLabs, markedLabs, runCommand,
   } from "./data.svelte";
   import English from "./English.svelte";
@@ -28,8 +28,8 @@
 
   type Blocks = { name: string; minutes: number }[];
   const total = (blocks: Blocks) => sum(blocks.map((b) => b.minutes));
-  /** Minutes after midnight when block `i` starts. */
-  const blockStart = (date: string, blocks: Blocks, i: number) => startMinute(date) + total(blocks.slice(0, i));
+  /** When block `i` starts, like "20.00", or "" without a start time. */
+  const blockStart = (d: { start: string | null; blocks: Blocks }, i: number) => (d.start ? formatTime(minuteOfDay(d.start) + total(d.blocks.slice(0, i))) : "");
   /** "1j 30m", for the narrow columns in the day bars. */
   const shortMinutes = (n: number) => formatMinutes(n).replace(" jam", "j").replace(" mnt", "m");
   const percent = (a: number, b: number) => (b ? Math.min(100, Math.round((a / b) * 100)) : null);
@@ -47,7 +47,7 @@
     const width = (b.minutes / 60 / chartHours) * laneWidth;
     return [b.name, b.name.split(" ")[0]].find((n) => n.length * 6 + ((n.match(/m/gi)?.length ?? 0) - (n.match(/[ijl]/g)?.length ?? 0)) * 3 + 19 <= width);
   };
-  const elapsed = $derived(h ? new Date(clock.now).getHours() * 60 + new Date(clock.now).getMinutes() - startMinute(h.date) : -1);
+  const elapsed = $derived(h?.start ? new Date(clock.now).getHours() * 60 + new Date(clock.now).getMinutes() - minuteOfDay(h.start) : -1);
 
   const current = $derived(hours.value?.at(-1));
   const stats = $derived([
@@ -118,7 +118,7 @@
           </div>
           <dl class="numeric">
             {#if when === "next"}
-              <div><dt>Mulai</dt><dd>{target ? formatTime(startMinute(d.date)) : "–"}</dd></div>
+              <div><dt>Mulai</dt><dd>{blockStart(d, 0) || "–"}</dd></div>
             {:else}
               <div><dt>Belajar</dt><dd>{shortMinutes(d.minutes)}</dd></div>
             {/if}
@@ -166,13 +166,13 @@
           <ul>
             {#each days as d, row (d.date)}
               <li class={{ current: d.date === h?.date }}>
-                <span class="weekday">{formatDate(d.date, { weekday: "short" })} <span class="numeric">{d.blocks.length ? formatTime(startMinute(d.date)) : ""}</span></span>
+                <span class="weekday">{formatDate(d.date, { weekday: "short" })} <span class="numeric">{blockStart(d, 0)}</span></span>
                 <div class="lane">
                   {const now = $derived(d.date === h?.date && elapsed >= 0 && elapsed <= total(d.blocks) ? `${(elapsed / 60 / chartHours) * 100}%` : "")}
                   <!-- The stem sits behind the blocks and runs down to the last row. -->
                   {#if now}<i class="stem" style:left={now} style:height="{(days.length - row) * 100}%"></i>{/if}
                   {#each d.blocks as b, i (i)}
-                    {const details = $derived(`${b.name}, ${formatTime(blockStart(d.date, d.blocks, i))}, ${formatMinutes(b.minutes)}`)}
+                    {const details = $derived(`${b.name}, ${blockStart(d, i)}, ${formatMinutes(b.minutes)}`)}
                     <span
                       class={["block", { icon: !label(b) }]} role="img" aria-label={details} title={details} style:background="var(--{COLORS[b.category ?? ""] ?? "track"})" style:color={b.category === "Rust" ? "var(--white)" : b.category ? "var(--ink)" : "var(--text)"}
                       style:left="{(total(d.blocks.slice(0, i)) / 60 / chartHours) * 100}%" style:width="{(b.minutes / 60 / chartHours) * 100}%">
@@ -203,7 +203,7 @@
                 <li>
                   <span class={["mark", { reached }]}><Icon name={reached ? "check" : (ICONS[b.category ?? ""] ?? "clipboard")} /></span>
                   <div><p>{b.name}</p><p class="small muted numeric">{reached ? "Tercapai, " : ""}{spent === null ? "" : `${formatMinutes(spent)}${reached ? "" : " dari "}`}{reached ? "" : formatMinutes(b.minutes)}</p></div>
-                  <span class="small muted numeric">{formatTime(blockStart(h.date, h.blocks, i))}</span>
+                  <span class="small muted numeric">{blockStart(h, i)}</span>
                 </li>
               {/each}
             </ul>
