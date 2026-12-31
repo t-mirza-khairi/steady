@@ -214,7 +214,7 @@ Three columns fill the window: a 72px icon rail, a scrolling main area, and a 27
 
 Hari ini has two rows: day bars beside a 190px statistics column, then the week chart beside today's lists. Urgent assignments sit between the rows, and only when there are none does their section move into the lists. The second row becomes one column when the content is 640px wide or less, the first at 560px. Week chart blocks show an icon when their name does not fit.
 
-At 940px or less, the panel becomes a band above the content, with the landscape at its right end, and shows only on Hari ini. On other pages a running timer appears at the bottom of the rail instead. The default window is 1160 x 800 and the minimum is 760 x 560.
+At 940px or less, the panel becomes a band above the content, with the landscape at its right end, and shows only on Hari ini. The bottom of the rail shows the running timer on every page, or a start button for the panel's category when no session runs. At 640px high or less, the rail's gaps shrink so it still fits. The default window is 1160 x 800 and the minimum is 760 x 560.
 
 ## Elevation & Depth
 

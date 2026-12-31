@@ -43,6 +43,19 @@
   let chatPage = $state<ReturnType<typeof Chat>>();
   let gymPage = $state<ReturnType<typeof Gym>>();
   let sessionPanel = $state<ReturnType<typeof Session>>();
+  const session = $derived(sessionPanel?.status());
+
+  /** In a narrow window the panel sits at the top of Hari ini. */
+  async function showPanel() {
+    await open("Hari ini");
+    shell.scrollTop = 0;
+  }
+  async function startSession() {
+    if (!(await sessionPanel?.start())) await showPanel();
+    // The pressed button was disabled and may be gone.
+    await tick();
+    if (document.activeElement === document.body) shell.querySelector<HTMLElement>(".running, .start")?.focus({ preventScroll: true });
+  }
 
   loadAll();
   $effect(() => {
@@ -68,9 +81,11 @@
       <button class="link" aria-label={p} aria-keyshortcuts="Meta+{i + 1}" aria-current={page === p ? "page" : undefined} onclick={() => open(p as keyof typeof PAGES)}><Icon name={icon} size={22} /></button>
     {/each}
     {#if activeSession.value}
-      <button class="running numeric" aria-label="Kembali ke sesi {activeSession.value.category}" onclick={() => open("Hari ini")}>
-        {formatClock((clock.now - Date.parse(activeSession.value.start)) / 1000)}
+      <button class="running numeric" aria-label="Kembali ke sesi {activeSession.value.category}" onclick={showPanel}>
+        {formatClock(session?.seconds ?? 0)}
       </button>
+    {:else}
+      <button class="start primary" aria-label="Mulai belajar: {session?.category}" disabled={session?.busy || activeSession.value === undefined} onclick={startSession}><Icon name="play" size={16} /></button>
     {/if}
   </nav>
   <main bind:this={main} tabindex="-1">
@@ -99,12 +114,14 @@
   .link[aria-current] { color: var(--accent); }
   /* The current page's marker sits on the rail's edge. */
   .link[aria-current]::before { content: ""; position: absolute; right: -1px; width: 3px; height: 20px; border-radius: 2px; background: var(--accent); }
-  .link::after {
+  .link::after, .start::after {
     content: attr(aria-label); position: absolute; left: calc(100% - 6px); padding: 4px 12px; border-radius: 8px; background: var(--teal); color: var(--white);
     font-size: 13px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 150ms;
   }
-  .link:hover::after, .link:focus-visible::after { opacity: 1; }
-  .running { display: none; margin-top: auto; padding: 4px 6px; border-color: var(--accent); font-size: 12px; font-weight: 600; }
+  .link:hover::after, .link:focus-visible::after, .start:hover::after, .start:focus-visible::after { opacity: 1; }
+  .running, .start { display: none; flex: none; margin-top: auto; }
+  .start { position: relative; place-items: center; width: 40px; height: 40px; padding: 0; }
+  .running { padding: 4px 6px; border-color: var(--accent); font-size: 12px; font-weight: 600; }
   main { overflow-y: auto; padding: 28px 36px 40px; }
   main:focus { outline: none; }
   main > div { max-width: 900px; margin: 0 auto; }
@@ -115,7 +132,13 @@
     main { grid-row: 2; overflow: visible; padding: 20px 28px 40px; }
     aside { grid-row: 1; grid-column: 2; overflow: visible; }
     .shell:not(.home) aside { display: none; }
-    .shell:not(.home) .running { display: block; }
+    .running { display: block; }
+    .start { display: grid; }
   }
-  @media (prefers-reduced-motion: reduce) { .link::after { transition: none; } }
+  /* Keeps the timer inside the rail down to the minimum window height. */
+  @media (max-width: 940px) and (max-height: 640px) {
+    nav { gap: 4px; }
+    .brand { margin-bottom: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .link::after, .start::after { transition: none; } }
 </style>

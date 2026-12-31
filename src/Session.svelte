@@ -88,12 +88,15 @@
     busy = false;
     return !error;
   }
-  async function start() {
+  /** What the rail shows about the session in a narrow window. */
+  export const status = () => ({ category, seconds, busy });
+  /** Starts a session in the category shown here. Returns whether it started; an error shows here. */
+  export async function start() {
     clock.now = Date.now();
     assignmentSession = picked && "new";
     const ok = await run("start_session", { category });
     if (assignmentSession) assignmentSession = ok ? activeSession.value?.start : undefined;
-    focusAfter();
+    return ok;
   }
   /** Shows an assignment's first step here, so its category can be checked before starting. */
   export function pick(t?: Assignment) {
@@ -210,7 +213,7 @@
             </select>
             <Icon name="down" size={16} />
           </span>
-          <button class="primary" disabled={busy || activeSession.value === undefined} onclick={start}><Icon name="play" size={14} />Mulai belajar</button>
+          <button class="primary" disabled={busy || activeSession.value === undefined} onclick={() => start().then(focusAfter)}><Icon name="play" size={14} />Mulai belajar</button>
           {#if picked}<div class="pair"><button class="quiet" disabled={busy} onclick={() => pick()}>Kembali ke rencana</button></div>{/if}
         {:else}
           <form class="new" onsubmit={addCategory}>
