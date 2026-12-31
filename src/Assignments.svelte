@@ -42,7 +42,10 @@
     const saved = editing
       ? await send("update_assignment", { index: editing.index, line: editing.line, form })
       : await send("add_assignment", { form });
-    if (saved) close();
+    if (saved) return close();
+    // "Simpan" lost focus while it was disabled.
+    await tick();
+    if (document.activeElement === document.body) e.submitter?.focus();
   }
   async function mark(e: Event, t: Assignment) {
     const checkbox = e.currentTarget as HTMLInputElement;
@@ -71,7 +74,7 @@
       <label class="field"><span>Langkah pertama (5 menit)</span><input bind:value={form.first_step} /></label>
       <div class="row">
         <button class="primary" disabled={busy}>Simpan</button>
-        <button type="button" onclick={close}>Batal</button>
+        <button type="button" disabled={busy} onclick={close}>Batal</button>
         <span class="small muted">Deadline pribadi otomatis 2 hari lebih awal.</span>
       </div>
     </form>

@@ -66,6 +66,10 @@
     await tick();
     step?.querySelector<HTMLElement>(selector)?.focus();
   };
+  /** The same after a command, unless the keyboard was moved elsewhere while it ran. */
+  const focusAfter = () => {
+    if (document.activeElement === document.body || step?.contains(document.activeElement)) focusNext();
+  };
   async function run(command: string, args = {}) {
     busy = true;
     error = await runCommand(command, args);
@@ -77,7 +81,7 @@
     assignmentSession = picked && "new";
     const ok = await run("start_session", { category });
     if (assignmentSession) assignmentSession = ok ? activeSession.value?.start : undefined;
-    focusNext();
+    focusAfter();
   }
   /** Shows an assignment's first step here, so its category can be checked before starting. */
   export function pick(t?: Assignment) {
@@ -111,11 +115,11 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (await run("save_session", { end: new Date(stoppedAt!).toISOString(), minutes })) ended();
-    focusNext();
+    focusAfter();
   }
   async function discard() {
     if (await run("discard_session")) ended();
-    focusNext();
+    focusAfter();
   }
 </script>
 

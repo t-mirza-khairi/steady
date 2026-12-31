@@ -36,7 +36,7 @@
     e.preventDefault();
     if (next === page) return;
     await open(next);
-    // The focused control may be on the page that is now hidden.
+    // Always starts at the new page, because the focused control may be on the one that is now hidden.
     main.focus({ preventScroll: true });
   }
 
