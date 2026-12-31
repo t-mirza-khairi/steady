@@ -214,7 +214,7 @@ Three columns fill the window: a 72px icon rail, a scrolling main area, and a 27
 
 Hari ini has two rows: day bars beside a 190px statistics column, then the week chart beside today's lists. Urgent assignments sit between the rows, and only when there are none does their section move into the lists. The second row becomes one column when the content is 640px wide or less, the first at 560px. Week chart blocks show an icon when their name does not fit.
 
-At 940px or less, the panel becomes a band above the content, with the landscape at its right end, and shows only on Hari ini. On other pages a running timer appears at the bottom of the rail instead. The default window is 1160 x 800 and the minimum is 760 x 560.
+At 940px or less, the panel becomes a band above the content, with the landscape at its right end, and shows only on Hari ini. The bottom of the rail shows the running timer on every page, or a start button for the panel's category when no session runs. At 640px high or less, the rail's gaps shrink so it still fits. The default window is 1160 x 800 and the minimum is 760 x 560.
 
 ## Elevation & Depth
 
@@ -244,7 +244,7 @@ Flat. Areas are separated by color, space and 1px lines.
 - **States:** changes take 150ms, or none with reduced motion. Focus is a 2px accent outline, lime in the panel. Disabled is 50% opacity.
 
 ### Navigation
-22px icons in the rail, `muted` until hovered or current. The current page is `accent` with a 3px marker on the rail's edge. The page name appears in a teal tooltip on hover and focus.
+22px icons in the rail, `muted` until hovered or current. The current page is `accent` with a 3px marker on the rail's edge. The page name appears in a teal tooltip on hover and focus. In a narrow window, the timer or a round 40px start button sits at the bottom, both outlined in `accent`. The start button's tooltip names the category it starts.
 
 ### Day Bars
 Three bars, normally yesterday, today and tomorrow. Each has a pointed white date tag, the plan and two values. Past and current days add a wavy progress line and a percentage. The line's shape is fixed; only its filled length is data.
