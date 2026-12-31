@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import {
-    activeSession, today, formatClock, formatDate, formatMinutes, formatTime, minuteOfDay, categories, isUrgent, assignments, runCommand, clock, sum,
+    activeSession, today, todaysMinutes, formatClock, formatDate, formatMinutes, formatTime, minuteOfDay, categories, isUrgent, assignments, runCommand, clock, sum,
     gymChoice, gymPrograms, gymWeek, currentProgram, isLogged, formatKg, type Assignment, type PlannedExercise,
   } from "./data.svelte";
   import ConfirmButton from "./ConfirmButton.svelte";
@@ -28,6 +28,8 @@
   let busy = $state(false);
   let stoppedAt = $state<number>();
   let minutes = $state<number>();
+  /** Minutes of the session just saved, until the next one starts. */
+  let saved = $state<number>();
   // shortcut: kept in memory, so closing the app mid-session loses the assignment's step. Store it with the active session if that matters.
   let assignment = $state<Assignment>();
   /** Start time of the session started from `assignment`, or "new" until it is known. The assistant or MCP can start others. */
@@ -55,6 +57,16 @@
   const maxMinutes = $derived(Math.max(1, Math.ceil(seconds / 60)));
   const roundedMinutes = $derived(Math.max(1, Math.round(seconds / 60)));
   const planned = $derived(h && !h.minimum ? sum(h.blocks.map((b) => b.minutes)) : 0);
+
+  const inWords = (n: number) => formatMinutes(n).replace("mnt", "menit");
+  const left = $derived(planned && todaysMinutes.value ? planned - sum(todaysMinutes.value) : undefined);
+  const savedText = $derived(
+    saved ? `${inWords(saved)} tercatat${left === undefined ? "" : left > 0 ? `, sisa ${inWords(left)} hari ini` : ", target hari ini tercapai"}` : "",
+  );
+  // The assistant or MCP can start sessions too, so this watches the session instead of the start button.
+  $effect(() => {
+    if (activeSession.value) saved = undefined;
+  });
 
   const training = $derived(logSets && !activeSession.value);
   const program = $derived(currentProgram());
@@ -114,7 +126,11 @@
   }
   async function save(e: SubmitEvent) {
     e.preventDefault();
-    if (await run("save_session", { end: new Date(stoppedAt!).toISOString(), minutes })) ended();
+    const recorded = minutes;
+    if (await run("save_session", { end: new Date(stoppedAt!).toISOString(), minutes: recorded })) {
+      ended();
+      saved = recorded;
+    }
     focusAfter();
   }
   async function discard() {
@@ -207,6 +223,8 @@
         {/if}
       </div>
     {/if}
+    <!-- Always present, because screen readers only announce changes inside an existing status. -->
+    <p class="saved numeric" role="status">{savedText}</p>
     {#if error && !training}<p class="alert" role="alert">{error}</p>{/if}
   </div>
 
@@ -250,6 +268,8 @@
   h2 { font-size: 17px; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
   .small { color: #d5eaee; overflow-wrap: anywhere; }
   .alert { text-align: left; }
+  /* Out of the grid while empty, so it adds no gap but stays readable for screen readers. */
+  .saved:empty { position: absolute; }
   select {
     appearance: none; width: auto; padding: 5px 34px 5px 16px; border-color: rgb(255 255 255 / 45%); border-radius: 999px; color: var(--white); background: none;
   }
