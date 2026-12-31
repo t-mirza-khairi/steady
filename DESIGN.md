@@ -240,7 +240,7 @@ Flat. Areas are separated by color, space and 1px lines.
 - **Panel:** white pill with teal text; lime on hover.
 - **Default:** outlined pill; `tint` fill and accent outline on hover.
 - **Quiet:** no outline and `muted` text; `tint` fill on hover. In the panel it is white.
-- **Confirm:** default pill with `danger` text, naming what is lost, after a quiet "Batal". In the panel it is filled with `bg` and sits on its own line.
+- **Confirm:** default pill with `danger` text, naming what is lost, after a quiet "Batal". Saving something that cannot be changed later starts from a primary button instead of a quiet one. In the panel it is filled with `bg` and sits on its own line.
 - **States:** changes take 150ms, or none with reduced motion. Focus is a 2px accent outline, lime in the panel. Disabled is 50% opacity.
 
 ### Navigation

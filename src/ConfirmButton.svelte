@@ -1,18 +1,24 @@
 <script lang="ts">
-  /** Asks once before doing something that cannot be undone. `confirm` says what is lost, `name` tells buttons with the same label apart. */
-  let { label, name, confirm, disabled = false, onconfirm }: {
-    label: string; name?: string; confirm: string; disabled?: boolean; onconfirm: () => unknown;
+  /** Asks once before doing something that cannot be undone. `confirm` says what is lost, `name` tells buttons with the same label apart.
+   *  `primary` is for saving the form around it, which must be valid first. */
+  let { label, name, confirm, primary = false, disabled = false, onconfirm }: {
+    label: string; name?: string; confirm: string; primary?: boolean; disabled?: boolean; onconfirm: () => unknown;
   } = $props();
 
   let confirming = $state(false);
   let busy = $state(false);
   let width = $state(0);
 
-  function ask(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
+  type Click = MouseEvent & { currentTarget: HTMLButtonElement };
+  const invalid = (e: Click) => primary && !e.currentTarget.form?.reportValidity();
+
+  function ask(e: Click) {
+    if (invalid(e)) return;
     width = e.currentTarget.offsetWidth;
     confirming = true;
   }
-  async function run() {
+  async function run(e: Click) {
+    if (invalid(e)) return;
     busy = true;
     await onconfirm();
     busy = confirming = false;
@@ -24,5 +30,5 @@
   <button type="button" class="quiet" style:min-width="{width}px" {@attach (b) => b.focus()} onclick={() => (confirming = false)}>Batal</button>
   <button type="button" class="danger numeric" disabled={disabled || busy} onclick={run}>{confirm}</button>
 {:else}
-  <button type="button" class="quiet" aria-label={name && `${label}: ${name}`} {disabled} onclick={ask}>{label}</button>
+  <button type="button" class={primary ? "primary" : "quiet"} aria-label={name && `${label}: ${name}`} {disabled} onclick={ask}>{label}</button>
 {/if}
