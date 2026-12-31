@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-const DAYS: [&str; 7] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
+pub const DAYS: [&str; 7] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
 
 pub fn prep_end() -> NaiveDate {
     NaiveDate::from_ymd_opt(2027, 1, 17).unwrap()
@@ -161,6 +161,17 @@ fn prep_block(focus: &str, t: NaiveDate) -> Option<Block> {
     Some(Block { name: main.into(), minutes, category: category(main) })
 }
 
+/// One day's planned blocks. Empty before the plan starts and in a minimum week, which has no schedule.
+pub fn day_blocks(root: &Path, t: NaiveDate) -> AppResult<Vec<Block>> {
+    if t < NaiveDate::from_ymd_opt(2026, 12, 26).unwrap() || crate::review::is_minimum_week(root, t)? {
+        Ok(vec![])
+    } else if t <= prep_end() {
+        Ok(prep_block(&prep_day(root, t)?.focus, t).into_iter().collect())
+    } else {
+        Ok(schedule(root, t)?.1)
+    }
+}
+
 /// Target minutes per category for the week starting on `monday`.
 pub fn weekly_target(root: &Path, monday: NaiveDate) -> AppResult<BTreeMap<String, u32>> {
     let mut h = BTreeMap::new();
@@ -176,16 +187,8 @@ pub fn weekly_target(root: &Path, monday: NaiveDate) -> AppResult<BTreeMap<Strin
         h.insert("Matematika".into(), sessions * minutes);
         return Ok(h);
     }
-    let plan_start = NaiveDate::from_ymd_opt(2026, 12, 26).unwrap();
     for i in 0..7 {
-        let t = monday + Days::new(i);
-        let blocks = if t < plan_start {
-            vec![]
-        } else if t <= prep_end() {
-            prep_block(&prep_day(root, t)?.focus, t).into_iter().collect()
-        } else {
-            schedule(root, t)?.1
-        };
+        let blocks = day_blocks(root, monday + Days::new(i))?;
         for b in blocks {
             if let Some(k) = b.category {
                 *h.entry(k.to_string()).or_default() += b.minutes;

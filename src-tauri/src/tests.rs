@@ -1,5 +1,5 @@
 //! Every test uses a copy of the data in a temporary folder, never ~/Kuliah.
-use crate::{records::*, review, chat, commands, mcp, plan, assignments};
+use crate::{english, gym, labs, materials, presentations, records::*, reminder, review, chat, commands, mcp, plan, assignments};
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 use serde_json::{json, Value};
 use std::fs;
@@ -162,6 +162,23 @@ fn timer_persists_and_weekly_totals_add_up() {
     let m = weekly_minutes(&s, date("2027-01-18"));
     assert_eq!((m["Matematika"], m["Rust"], m.len()), (135, 10, 2));
     assert_eq!(weekly_minutes(&s, date("2027-01-11"))["Rust"], 60);
+    let m = minutes_by_category(&s, date("2027-01-18"), 1);
+    assert_eq!((m["Matematika"], m.len()), (90, 1));
+}
+
+#[test]
+fn added_categories_can_be_studied() {
+    let d = copy_data();
+    let started = time("2027-01-18T19:00");
+    assert!(start(&d, "Bahasa Inggris".into(), started).is_err());
+    add_category(&d, "  Bahasa   Inggris ").unwrap();
+    for bad in ["bahasa inggris", "RUST", " ", "nama kategori yang terlalu panjang"] {
+        assert!(add_category(&d, bad).is_err(), "{bad}");
+    }
+    assert_eq!(categories(&d).unwrap()[4..], ["Video", "Bahasa Inggris"]);
+    start(&d, "Bahasa Inggris".into(), started).unwrap();
+    save_session(&d, started + Duration::minutes(30), 30).unwrap();
+    assert_eq!(weekly_minutes(&all_sessions(&d).unwrap(), date("2027-01-18"))["Bahasa Inggris"], 30);
 }
 
 #[test]
@@ -192,6 +209,9 @@ fn plan_and_targets() {
     // Prep: 6 days without Thursday off = 5 x 90 + 240.
     let t = plan::weekly_target(&d, date("2026-12-28")).unwrap();
     assert_eq!(t.values().sum::<u32>(), 690);
+    assert!(plan::day_blocks(&d, date("2026-12-25")).unwrap().is_empty());
+    assert_eq!(plan::day_blocks(&d, date("2027-01-17")).unwrap()[0].minutes, 240);
+    assert_eq!(plan::day_blocks(&d, date("2027-01-18")).unwrap().len(), 2);
     assert_eq!(plan::diagnostic_topics(&d).unwrap().iter().map(|t| t.total).sum::<u32>(), 20);
 }
 
@@ -211,6 +231,7 @@ fn review_and_minimum_week() {
     assert!(review::is_minimum_week(&d, date("2027-01-25")).unwrap());
     assert!(!review::is_minimum_week(&d, date("2027-02-01")).unwrap());
     assert_eq!(plan::weekly_target(&d, date("2027-01-25")).unwrap()["Matematika"], 50);
+    assert!(plan::day_blocks(&d, date("2027-01-25")).unwrap().is_empty());
     assert_eq!(plan::today(&d, date("2027-01-25")).unwrap().minimum.unwrap().len(), 4);
 }
 
@@ -224,6 +245,315 @@ fn scores_are_validated_and_saved() {
     add_scores(&d, vec![s(8)]).unwrap();
     let all = all_scores(&d).unwrap();
     assert_eq!((all.len(), all[1].correct, all[0].topic.as_str()), (2, 8, "Sinyal, bab 1"));
+}
+
+#[test]
+fn lists_materials_and_only_opens_files_inside() {
+    let d = copy_data();
+    let base = d.join("semester_4");
+    fs::create_dir_all(base.join("analisis_vektor/bab 1")).unwrap();
+    fs::create_dir_all(base.join("jaringan")).unwrap();
+    let old = fs::File::create(base.join("analisis_vektor/lama.pdf")).unwrap();
+    old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(9999)).unwrap();
+    for f in ["bab 1/slide.pptx", ".DS_Store", "~$slide.pptx"] {
+        fs::write(base.join("analisis_vektor").join(f), "").unwrap();
+    }
+    std::os::unix::fs::symlink(d.join("tugas.md"), base.join("jaringan/tautan.md")).unwrap();
+
+    let c = materials::list(&d).unwrap();
+    assert_eq!((c[0].name.as_str(), c[1].name.as_str(), c[1].files.len()), ("Analisis vektor", "Jaringan", 0));
+    assert_eq!(c[0].files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["bab 1/slide.pptx", "lama.pdf"]);
+
+    assert!(materials::resolve(&d, &c[0].files[0].path).unwrap().ends_with("analisis_vektor/bab 1/slide.pptx"));
+    let outside = d.join("tugas.md");
+    for bad in ["../tugas.md", outside.to_str().unwrap(), "jaringan/tautan.md", "jaringan", "tidak-ada.pdf"] {
+        assert!(materials::resolve(&d, bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn adds_materials_without_overwriting() {
+    let d = copy_data();
+    let course = d.join("semester_4/jaringan");
+    fs::create_dir_all(&course).unwrap();
+    materials::add(&d, "jaringan", "Slide é 1.pdf", &[0, 255, 10]).unwrap();
+    assert!(materials::add(&d, "jaringan", "Slide é 1.pdf", b"lain").is_err());
+    assert_eq!(fs::read(course.join("Slide é 1.pdf")).unwrap(), [0, 255, 10]);
+    for (folder, name) in [
+        ("jaringan", "../a.pdf"), ("jaringan", "/tmp/a.pdf"), ("jaringan", "a/"), ("jaringan", ""), ("jaringan", ".."),
+        ("jaringan", ".a"), ("..", "a.pdf"), ("", "a.pdf"), ("tidak_ada", "a.pdf"),
+    ] {
+        assert!(materials::add(&d, folder, name, b"x").is_err(), "{folder} {name}");
+    }
+    assert_eq!(fs::read_dir(&course).unwrap().count(), 1); // no temporary file left behind
+}
+
+#[test]
+fn presentation_focus_changes_every_practised_week() {
+    let d = copy_data();
+    let practice = |focus: &str, fix: &str| presentations::PracticeForm {
+        topic: " Teorema  Green ".into(),
+        focus: focus.into(),
+        target_minutes: 3,
+        seconds: 200,
+        fix: fix.into(),
+    };
+    let focus = |t: &str| presentations::list(&d, date(t)).unwrap().focus;
+    assert_eq!(focus("2027-01-20"), "alur");
+    assert!(presentations::add(&d, practice("alur", " "), date("2027-01-20")).is_err());
+    assert!(presentations::add(&d, practice("gaya", "Pelan"), date("2027-01-20")).is_err());
+    presentations::add(&d, practice("alur", "Lebih pelan, jangan \"eh\""), date("2027-01-20")).unwrap();
+    assert_eq!(focus("2027-01-24"), "alur"); // still the same week
+    assert_eq!(focus("2027-01-25"), "gugup");
+    assert_eq!(focus("2027-02-15"), "gugup"); // weeks without practice do not skip a focus
+    presentations::add(&d, practice("tanya jawab", "Ulangi pertanyaan"), date("2027-02-15")).unwrap();
+    assert_eq!(focus("2027-02-22"), "alur");
+    let all = presentations::list(&d, date("2027-02-22")).unwrap().practices;
+    assert_eq!((all.len(), all[0].fix.as_str()), (2, "Ulangi pertanyaan"));
+    assert_eq!((all[1].topic.as_str(), all[1].fix.as_str()), ("Teorema Green", "Lebih pelan, jangan \"eh\""));
+}
+
+#[test]
+fn lab_reminders() {
+    let d = copy_data();
+    fs::create_dir_all(d.join("semester_4/praktikum_sinyal")).unwrap();
+    fs::create_dir_all(d.join("semester_4/sinyal")).unwrap();
+    let lab = "praktikum_sinyal";
+    let set = |day: Option<&str>, t: &str| labs::set_day(&d, lab, day.map(String::from), date(t));
+    let due = |t: &str| labs::due(&d, date(t)).unwrap().into_iter().map(|l| l.date.to_string()).collect::<Vec<_>>();
+    assert_eq!(labs::list(&d).unwrap().len(), 1); // only praktikum folders
+    assert!(labs::set_day(&d, "sinyal", Some("Senin".into()), date("2027-01-20")).is_err());
+    assert!(set(Some("Monday"), "2027-01-20").is_err());
+
+    // Set during the holidays: nothing before classes start on 18 January.
+    set(Some("Rabu"), "2026-12-26").unwrap();
+    assert!(due("2027-01-13").is_empty() && due("2027-01-19").is_empty());
+    assert_eq!(due("2027-01-20"), ["2027-01-20"]);
+    assert_eq!(due("2027-01-26"), ["2027-01-20"]); // stays until the next lab
+    assert_eq!(due("2027-01-27"), ["2027-01-27"]);
+
+    assert!(labs::mark(&d, lab.into(), date("2027-01-19"), true, date("2027-01-20")).is_err());
+    labs::mark(&d, lab.into(), date("2027-01-20"), true, date("2027-01-21")).unwrap();
+    assert!(due("2027-01-21").is_empty());
+    assert_eq!(due("2027-01-27"), ["2027-01-27"]);
+
+    // Changing the day does not ask about a lab from before the change.
+    set(Some("Senin"), "2027-01-28").unwrap();
+    assert!(due("2027-01-28").is_empty());
+    assert_eq!(due("2027-02-01"), ["2027-02-01"]);
+    set(None, "2027-02-01").unwrap();
+    assert!(due("2027-02-01").is_empty() && labs::list(&d).unwrap()[0].day.is_none());
+    set(Some("Senin"), "2027-02-01").unwrap();
+    assert_eq!(due("2027-02-01").len(), 1);
+}
+
+#[test]
+fn english_days_of_this_week() {
+    let d = copy_data();
+    let mark = |app: &str, day: &str, done| english::mark(&d, app.into(), date(day), done, date("2027-01-20"));
+    let days = |t: &str| english::list(&d, date(t)).unwrap().into_iter().map(|a| a.days.len()).collect::<Vec<_>>();
+    assert_eq!(days("2027-01-20"), [0, 0]);
+    assert!(mark("Lainnya", "2027-01-20", true).is_err());
+    assert!(mark("Duolingo", "2027-01-21", true).is_err()); // tomorrow
+    assert!(mark("Duolingo", "2027-01-17", true).is_err()); // last week
+    mark("Duolingo", "2027-01-20", true).unwrap();
+    mark("Duolingo", "2027-01-20", true).unwrap(); // twice counts once
+    mark("Duolingo", "2027-01-18", true).unwrap();
+    mark("Stimuler", "2027-01-20", true).unwrap();
+    assert_eq!(english::list(&d, date("2027-01-20")).unwrap()[0].days, [date("2027-01-18"), date("2027-01-20")]);
+    mark("Duolingo", "2027-01-20", false).unwrap();
+    assert_eq!(days("2027-01-20"), [1, 1]);
+    assert_eq!(days("2027-02-15"), [0, 1]); // older than four weeks
+    mark("Duolingo", "2027-01-18", false).unwrap();
+    mark("Stimuler", "2027-01-20", false).unwrap();
+    assert_eq!(days("2027-01-20"), [0, 0]); // the emptied file can still be read
+    mark("Stimuler", "2027-01-19", true).unwrap();
+    assert_eq!(days("2027-01-20"), [0, 1]);
+}
+
+#[test]
+fn gym_keeps_last_and_best_sets() {
+    let d = copy_data();
+    let today = date("2027-01-20");
+    let add = |day: &str, exercise: &str, weight_kg: f64, reps: u32, sets: u32| {
+        gym::add(&d, gym::SetsForm { date: date(day), exercise: exercise.into(), weight_kg, reps, sets }, today)
+    };
+    assert!(gym::list(&d).unwrap().is_empty());
+    add("2027-01-18", "Bench press", 42.5, 5, 1).unwrap();
+    add("2027-01-20", " bench  PRESS ", 40.0, 8, 2).unwrap();
+    add("2027-01-20", "Bench press", 40.0, 6, 1).unwrap();
+    // Entered late, so it must not replace the newer workout.
+    add("2027-01-17", "Bench press", 42.5, 4, 1).unwrap();
+    add("2027-01-19", "Pull up", 0.0, 10, 1).unwrap();
+
+    let e = gym::list(&d).unwrap();
+    assert_eq!(e.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["Bench press", "Pull up"]);
+    assert_eq!(e[0].last.iter().map(|s| s.reps).collect::<Vec<_>>(), [8, 8, 6]);
+    assert_eq!((e[0].best.weight_kg, e[0].best.reps), (42.5, 5));
+
+    let before = fs::read_to_string(d.join("data/gym.csv")).unwrap();
+    assert!(before.starts_with("date,exercise,weight_kg,reps\n2027-01-18,Bench press,42.5,5\n"));
+    for bad in [
+        add("2027-01-21", "Squat", 40.0, 8, 1),
+        add("2027-01-20", " ", 40.0, 8, 1),
+        add("2027-01-20", "Squat", -1.0, 8, 1),
+        add("2027-01-20", "Squat", f64::NAN, 8, 1),
+        add("2027-01-20", "Squat", 40.0, 0, 1),
+        add("2027-01-20", "Squat", 40.0, 8, 0),
+    ] {
+        assert!(bad.is_err());
+    }
+    assert_eq!(fs::read_to_string(d.join("data/gym.csv")).unwrap(), before);
+}
+
+fn planned(exercise: &str, sets: u32, reps: u32, step_kg: f64) -> gym::Target {
+    gym::Target { exercise: exercise.into(), sets, reps, step_kg }
+}
+
+fn save_program(d: &Path, old_name: Option<&str>, name: &str, exercises: Vec<gym::Target>) -> Result<(), String> {
+    gym::save_program(d, gym::ProgramForm { old_name: old_name.map(String::from), name: name.into(), exercises })
+}
+
+fn log_sets(d: &Path, day: &str, exercise: &str, weight_kg: f64, reps: u32, sets: u32) {
+    gym::add(d, gym::SetsForm { date: date(day), exercise: exercise.into(), weight_kg, reps, sets }, date("2027-01-31")).unwrap();
+}
+
+#[test]
+fn gym_programs_suggest_the_next_weight() {
+    let d = copy_data();
+    let next = || {
+        let p = gym::programs(&d).unwrap();
+        p[0].exercises[0].next.as_ref().map(|n| (n.weight_kg, n.reached))
+    };
+    save_program(&d, None, "Push", vec![planned("Bench press", 3, 8, 2.5)]).unwrap();
+    assert_eq!(next(), None);
+    // One set short of the target: repeat the weight.
+    log_sets(&d, "2027-01-18", "bench press", 40.0, 8, 2);
+    log_sets(&d, "2027-01-18", "bench press", 40.0, 6, 1);
+    assert_eq!(next(), Some((40.0, false)));
+    // Every set reached, after a lighter warm-up.
+    log_sets(&d, "2027-01-20", "Bench press", 20.0, 12, 1);
+    log_sets(&d, "2027-01-20", "Bench press", 40.0, 8, 3);
+    assert_eq!(next(), Some((42.5, true)));
+    // A single heavy set does not hide the weight that was reached.
+    log_sets(&d, "2027-01-20", "Bench press", 50.0, 3, 1);
+    assert_eq!(next(), Some((42.5, true)));
+    // Lighter sets after failed heavy sets do not lower the suggestion.
+    log_sets(&d, "2027-01-22", "Bench press", 60.0, 8, 2);
+    log_sets(&d, "2027-01-22", "Bench press", 60.0, 6, 1);
+    log_sets(&d, "2027-01-22", "Bench press", 40.0, 8, 3);
+    assert_eq!(next(), Some((60.0, false)));
+    // With a target of one set, one failed heavier set already counts.
+    save_program(&d, Some("Push"), "Push", vec![planned("Bench press", 1, 5, 2.5)]).unwrap();
+    log_sets(&d, "2027-01-23", "Bench press", 65.0, 4, 1);
+    log_sets(&d, "2027-01-23", "Bench press", 50.0, 8, 1);
+    assert_eq!(next(), Some((65.0, false)));
+}
+
+#[test]
+fn gym_programs_are_edited_in_place() {
+    let d = copy_data();
+    let names = || gym::programs(&d).unwrap().iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+    save_program(&d, None, "Push", vec![planned("Bench press", 3, 8, 2.5)]).unwrap();
+    save_program(&d, None, "Pull", vec![planned("Pull up", 3, 10, 0.0)]).unwrap();
+    save_program(&d, Some("Push"), " Push  A ", vec![planned("Dip", 3, 10, 0.0), planned("Bench press", 4, 6, 2.5)]).unwrap();
+    assert_eq!(names(), ["Push A", "Pull"]);
+    let p = gym::programs(&d).unwrap();
+    assert_eq!(p[0].exercises.iter().map(|e| (e.target.exercise.as_str(), e.target.sets)).collect::<Vec<_>>(), [("Dip", 3), ("Bench press", 4)]);
+
+    let one = || vec![planned("Squat", 3, 5, 5.0)];
+    assert!(save_program(&d, None, "pull", one()).is_err());
+    assert!(save_program(&d, Some("Push A"), "Pull", one()).is_err());
+    assert!(save_program(&d, Some("Legs"), "Legs", one()).is_err());
+    assert!(save_program(&d, None, " ", one()).is_err());
+    assert!(save_program(&d, None, "Legs", vec![]).is_err());
+    assert!(save_program(&d, None, "Legs", vec![planned("Squat", 3, 5, 5.0), planned("squat", 3, 5, 5.0)]).is_err());
+    for bad in [planned(" ", 3, 5, 5.0), planned("Squat", 0, 5, 5.0), planned("Squat", 3, 0, 5.0), planned("Squat", 3, 5, -1.0)] {
+        assert!(save_program(&d, None, "Legs", vec![bad]).is_err());
+    }
+    assert!(gym::delete_program(&d, "Legs").is_err());
+    gym::delete_program(&d, "Push A").unwrap();
+    assert_eq!(names(), ["Pull"]);
+    gym::delete_program(&d, "Pull").unwrap();
+    assert!(names().is_empty());
+}
+
+#[test]
+fn gym_days_of_this_week() {
+    let d = copy_data();
+    let today = date("2027-01-20"); // Wednesday
+    assert_eq!(gym::week(&d, today).unwrap().target, None);
+    log_sets(&d, "2027-01-17", "Squat", 60.0, 5, 3); // last week's Sunday
+    log_sets(&d, "2027-01-20", "Squat", 60.0, 5, 3);
+    log_sets(&d, "2027-01-18", "Bench press", 40.0, 8, 3);
+    log_sets(&d, "2027-01-18", "Dip", 0.0, 8, 3);
+    gym::set_days_target(&d, 4).unwrap();
+    gym::set_days_target(&d, 3).unwrap();
+    let w = gym::week(&d, today).unwrap();
+    assert_eq!(w.days, [date("2027-01-18"), date("2027-01-20")]);
+    assert_eq!(w.target, Some(3));
+    assert!(gym::set_days_target(&d, 0).is_err());
+    assert!(gym::set_days_target(&d, 8).is_err());
+}
+
+#[test]
+fn body_weight_has_one_value_per_day() {
+    let d = copy_data();
+    let today = date("2027-01-20");
+    let add = |day: &str, kg: f64| gym::add_body_weight(&d, date(day), kg, today);
+    add("2027-01-20", 65.5).unwrap();
+    add("2027-01-13", 66.0).unwrap();
+    add("2027-01-20", 65.2).unwrap(); // corrects the first entry
+    let w = gym::body_weights(&d).unwrap();
+    assert_eq!(w.iter().map(|w| (w.date, w.weight_kg)).collect::<Vec<_>>(), [(date("2027-01-20"), 65.2), (date("2027-01-13"), 66.0)]);
+    assert!(add("2027-01-21", 65.0).is_err());
+    assert!(add("2027-01-20", 6.5).is_err());
+    assert!(add("2027-01-20", f64::NAN).is_err());
+}
+
+#[test]
+fn daily_reminder_lists_what_is_open() {
+    let d = copy_data();
+    let today = date("2027-01-20");
+    let open = || reminder::open_items(&d, today).unwrap_or_default();
+    assert_eq!(open(), "Duolingo dan Stimuler belum hari ini.");
+    english::mark(&d, "Duolingo".into(), today, true, today).unwrap();
+    assert_eq!(open(), "Stimuler belum hari ini.");
+    english::mark(&d, "Stimuler".into(), today, true, today).unwrap();
+    assert_eq!(open(), "");
+
+    // Personal deadlines on 23 January (within 3 days) and 24 January (not yet).
+    assignments::add(&d, form("Laporan 1", "2027-01-25")).unwrap();
+    assignments::add(&d, form("Laporan 2", "2027-01-26")).unwrap();
+    assert_eq!(open(), "Tugas mendesak: Laporan 1.");
+    fs::create_dir_all(d.join("semester_4/praktikum_sinyal")).unwrap();
+    labs::set_day(&d, "praktikum_sinyal", Some("Rabu".into()), today).unwrap();
+    assert_eq!(open(), "Olah data: Praktikum sinyal.\nTugas mendesak: Laporan 1.");
+
+    // A broken file is named and does not hide the others.
+    fs::write(d.join("data/english-log.csv"), "rusak\n").unwrap();
+    assert!(open().starts_with("english-log.csv") && open().ends_with("Tugas mendesak: Laporan 1."));
+}
+
+#[test]
+fn reminds_once_a_day() {
+    let d = copy_data();
+    let take = |s: &str| reminder::take(&d, s.parse().unwrap()).unwrap().is_some();
+    // Wednesday from 18.30, Sunday from 08.30.
+    assert!(!take("2027-01-20T18:29:00"));
+    assert!(take("2027-01-20T18:30:00"));
+    assert!(!take("2027-01-20T18:31:00"));
+    assert!(take("2027-01-21T21:00:00")); // the Mac was asleep at 18.30
+    assert!(!take("2027-01-24T08:29:00"));
+    assert!(take("2027-01-24T08:30:00"));
+    // Nothing open at the first check: a deadline that turns up later waits for the next day.
+    let monday = date("2027-01-25");
+    for app in english::APPS {
+        english::mark(&d, app.into(), monday, true, monday).unwrap();
+    }
+    assert!(!take("2027-01-25T18:30:00"));
+    assignments::add(&d, form("Laporan 1", "2027-01-27")).unwrap();
+    assert!(!take("2027-01-25T19:00:00"));
 }
 
 #[test]

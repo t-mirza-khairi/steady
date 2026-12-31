@@ -5,9 +5,13 @@
   import Progress from "./Progress.svelte";
   import Assignments from "./Assignments.svelte";
   import Chat from "./Chat.svelte";
+  import Materials from "./Materials.svelte";
+  import Presentation from "./Presentation.svelte";
+  import Gym from "./Gym.svelte";
+  import Session from "./Session.svelte";
   import Icon from "./Icon.svelte";
 
-  const PAGES = { "Hari ini": "calendar", Tugas: "list", Progres: "chart", Evaluasi: "clipboard", Asisten: "message" } as const;
+  const PAGES = { "Hari ini": "calendar", Tugas: "list", Materi: "book", Presentasi: "mic", Gym: "dumbbell", Progres: "chart", Evaluasi: "clipboard", Asisten: "message" } as const;
   let page = $state<keyof typeof PAGES>("Hari ini");
 
   loadAll();
@@ -24,22 +28,18 @@
 <!-- Reload when the window regains focus, because files can be edited outside the app. -->
 <svelte:window onfocus={loadAll} />
 
-<div class="shell">
+<div class={["shell", { home: page === "Hari ini" }]}>
   <nav aria-label="Halaman">
-    <p class="brand">
-      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-        <path d="M16 3 2.5 9 16 15l13.5-6z" fill="var(--accent-fill)" /><path d="M7.5 13v6l8.5 4 8.5-4v-6L16 17z" fill="var(--accent-fill-end)" /><path d="M28 10v8" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" />
-        <path d="m6 20.5-3.5 2L16 29l13.5-6.5-3.5-2L16 25.200z" fill="#35ab98" />
-      </svg>
-      Steady
-    </p>
+    <svg class="brand" width="36" height="36" viewBox="0 0 32 32" role="img" aria-label="Steady">
+      <path d="M16 3 2.5 9 16 15l13.5-6z" fill="var(--accent)" /><path d="M7.5 13v6l8.5 4 8.5-4v-6L16 17z" fill="var(--leaf)" /><path d="M28 10v8" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" />
+      <path d="m6 20.5-3.5 2L16 29l13.5-6.5-3.5-2L16 25.2z" fill="#b9d25a" />
+    </svg>
     {#each Object.entries(PAGES) as [p, icon] (p)}
-      <button class="quiet" aria-current={page === p ? "page" : undefined} onclick={() => (page = p as keyof typeof PAGES)}><Icon name={icon} />{p}</button>
+      <button class="link" aria-label={p} aria-current={page === p ? "page" : undefined} onclick={() => (page = p as keyof typeof PAGES)}><Icon name={icon} size={22} /></button>
     {/each}
-    {#if activeSession.value && page !== "Hari ini"}
-      <button class="session" onclick={() => (page = "Hari ini")}>
-        <span class="small">{activeSession.value.category}</span>
-        <strong class="numeric">{formatClock((clock.now - Date.parse(activeSession.value.start)) / 1000)}</strong>
+    {#if activeSession.value}
+      <button class="running numeric" aria-label="Kembali ke sesi {activeSession.value.category}" onclick={() => (page = "Hari ini")}>
+        {formatClock((clock.now - Date.parse(activeSession.value.start)) / 1000)}
       </button>
     {/if}
   </nav>
@@ -47,29 +47,44 @@
     <!-- Every page stays mounted so unsaved input survives switching pages. -->
     <div hidden={page !== "Hari ini"}><Today openAssignments={() => (page = "Tugas")} /></div>
     <div hidden={page !== "Tugas"}><Assignments /></div>
+    <div hidden={page !== "Materi"}><Materials /></div>
+    <div hidden={page !== "Presentasi"}><Presentation /></div>
+    <div hidden={page !== "Gym"}><Gym /></div>
     <div hidden={page !== "Progres"}><Progress /></div>
     <div hidden={page !== "Evaluasi"}>
       {#key today.value?.date}<Review />{/key}
     </div>
     <div hidden={page !== "Asisten"}><Chat /></div>
   </main>
+  <aside aria-label="Sesi belajar"><Session /></aside>
 </div>
 
 <style>
-  .shell { display: grid; grid-template-columns: 212px 1fr; height: 100vh; }
-  nav { display: flex; flex-direction: column; gap: 6px; padding: 20px 16px; background: var(--surface); border-right: 1px solid var(--border); }
-  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: 17px; font-weight: 600; white-space: nowrap; }
-  nav .quiet { display: flex; align-items: center; gap: 10px; text-align: left; font-weight: 500; }
-  nav .quiet[aria-current] { background: var(--accent-fill); color: var(--on-accent); }
-  nav .quiet[aria-current]::after { content: ""; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--nav-dot); }
-  .session { margin-top: auto; display: grid; text-align: left; border-color: var(--accent); }
-  main {
-    overflow-y: auto; padding: 28px 32px 48px;
-    background:
-      radial-gradient(60% 50% at 100% 12%, var(--wash-sun), transparent),
-      radial-gradient(50% 50% at 0% 90%, var(--wash-sea), transparent),
-      radial-gradient(70% 60% at 100% 100%, var(--wash-sky), transparent),
-      var(--bg);
+  .shell { display: grid; grid-template-columns: 72px minmax(0, 1fr) 272px; height: 100vh; }
+  nav { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 0 20px; border-right: 1px solid var(--border); background: var(--bg); }
+  .brand { margin-bottom: 28px; }
+  .link { position: relative; display: grid; place-items: center; width: 100%; height: 44px; padding: 0; border: 0; border-radius: 0; color: var(--muted); }
+  .link:hover:not(:disabled) { background: none; color: var(--accent); }
+  .link:focus-visible { outline-offset: -4px; }
+  .link[aria-current] { color: var(--accent); }
+  /* The current page's marker sits on the rail's edge. */
+  .link[aria-current]::before { content: ""; position: absolute; right: -1px; width: 3px; height: 20px; border-radius: 2px; background: var(--accent); }
+  .link::after {
+    content: attr(aria-label); position: absolute; left: calc(100% - 6px); padding: 4px 12px; border-radius: 8px; background: var(--teal); color: var(--white);
+    font-size: 13px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 150ms;
   }
-  main > div { max-width: 810px; margin: 0 auto; }
+  .link:hover::after, .link:focus-visible::after { opacity: 1; }
+  .running { display: none; margin-top: auto; padding: 4px 6px; border-color: var(--accent); font-size: 12px; font-weight: 600; }
+  main { overflow-y: auto; padding: 28px 36px 40px; }
+  main > div { max-width: 900px; margin: 0 auto; }
+  aside { overflow-y: auto; }
+  @media (max-width: 940px) {
+    .shell { grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: auto 1fr; overflow-y: auto; }
+    nav { grid-row: 1 / span 2; position: sticky; top: 0; height: 100vh; }
+    main { grid-row: 2; overflow: visible; padding: 20px 28px 40px; }
+    aside { grid-row: 1; grid-column: 2; overflow: visible; }
+    .shell:not(.home) aside { display: none; }
+    .shell:not(.home) .running { display: block; }
+  }
+  @media (prefers-reduced-motion: reduce) { .link::after { transition: none; } }
 </style>

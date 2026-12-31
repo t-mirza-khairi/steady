@@ -38,7 +38,7 @@
   }
 </script>
 
-<div class="stack">
+<div class="page">
   <div class="row between">
     <h1>Tugas</h1>
     {#if !open}<button class="primary" disabled={!!assignments.error} onclick={() => openForm()}>Tambah tugas</button>{/if}
@@ -47,7 +47,7 @@
   {#if error}<p class="alert" role="alert">{error}</p>{/if}
 
   {#if open}
-    <form class="card stack" onsubmit={save}>
+    <form class="panel-form stack" onsubmit={save}>
       <h2>{editing ? "Ubah tugas" : "Tugas baru"}</h2>
       <div class="two-columns">
         <label class="field"><span>Mata kuliah</span><input required list="courses" bind:value={form.course} /></label>
@@ -65,10 +65,10 @@
   {/if}
 
   {#if assignments.value}
-    <section class="card">
+    <section>
       {#if assignments.value.length}
         <table>
-          <thead><tr><th><span class="visually-hidden">Selesai</span></th><th>Tugas</th><th>Deadline pribadi</th><th>Deadline asli</th><th></th></tr></thead>
+          <thead><tr><th><span class="visually-hidden">Selesai</span></th><th>Tugas</th><th>Deadline pribadi</th><th>Deadline asli</th><th><span class="visually-hidden">Ubah</span></th></tr></thead>
           <tbody>
             {#each assignments.value as t (t.index)}
               <tr class={{ muted: t.done }}>

@@ -1,16 +1,15 @@
 //! MCP server over stdin/stdout (`pelacak-belajar --mcp`), exposing the same commands as the app.
 use crate::commands as c;
 use crate::files::AppResult;
-use crate::records::CATEGORIES;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, dan evaluasi mingguan milik pengguna. \
+const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, latihan gym, berat badan, dan evaluasi mingguan milik pengguna. \
 Deadline pribadi selalu H-2 dari deadline asli, dan tepat waktu dinilai terhadap deadline pribadi. \
-Jangan mengarang data: durasi, skor, dan jawaban evaluasi harus berasal dari pengguna.";
+Jangan mengarang data: durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, beban, repetisi, dan target gym, berat badan, dan jawaban evaluasi harus berasal dari pengguna.";
 
 /// Every property is required; optional answers are sent as null or an empty string.
 fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Value {
@@ -19,7 +18,7 @@ fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Va
         "name": name,
         "description": description,
         "inputSchema": { "type": "object", "properties": properties, "required": required },
-        "annotations": { "readOnlyHint": read_only, "destructiveHint": name == "discard_session", "openWorldHint": false },
+        "annotations": { "readOnlyHint": read_only, "destructiveHint": (["discard_session", "delete_gym_program"].contains(&name)), "openWorldHint": false },
     })
 }
 
@@ -46,16 +45,21 @@ pub fn tools() -> Vec<Value> {
             "index": index, "line": line, "done": { "type": "boolean", "description": "Sudah selesai" },
         })),
         tool("active_session", "Sesi belajar yang sedang berjalan, atau null.", true, json!({})),
+        tool("list_categories", "Kategori belajar yang bisa dipakai.", true, json!({})),
+        tool("add_category", "Menambah kategori belajar, hanya kalau pengguna memintanya.", false, json!({ "name": text("Nama kategori, paling panjang 24 huruf") })),
         tool("start_session", "Memulai timer sesi belajar sekarang.", false, json!({
-            "category": { "type": "string", "enum": CATEGORIES, "description": "Kategori" },
+            "category": text("Kategori, salah satu dari list_categories"),
         })),
         tool("save_session", "Mengakhiri sesi yang berjalan sekarang dan menyimpannya.", false, json!({
             "minutes": { "type": "integer", "minimum": 1, "description": "Menit belajar yang diakui pengguna, paling banyak lama timer berjalan" },
         })),
         tool("discard_session", "Membuang sesi yang berjalan tanpa menyimpannya. Tidak bisa dibatalkan.", false, json!({})),
+        tool("todays_minutes", "Menit belajar hari ini per kategori, dari sesi yang sudah disimpan.", true, json!({})),
+        tool("week_plan", "Jadwal Senin sampai Minggu pekan ini dan menit belajar yang sudah disimpan per hari.", true, json!({})),
         tool("hours_progress", "Menit belajar dan target per kategori, sampai 8 minggu terakhir.", true, json!({})),
         tool("on_time_progress", "Jumlah tugas yang selesai H-2 dari yang sudah bisa dinilai.", true, json!({})),
         tool("output_progress", "Jumlah video latihan dan commit Rust minggu ini.", true, json!({})),
+        tool("list_materials", "File materi per mata kuliah di semester_4/, terbaru di atas. path relatif terhadap semester_4/.", true, json!({})),
         tool("list_scores", "Semua skor tes diagnostik dan kuis.", true, json!({})),
         tool("diagnostic_topics", "Topik tes diagnostik dan jumlah soalnya.", true, json!({})),
         tool("add_scores", "Menambah skor tes diagnostik atau kuis.", false, json!({
@@ -70,6 +74,62 @@ pub fn tools() -> Vec<Value> {
                     "total": { "type": "integer", "minimum": 1 },
                 },
             } },
+        })),
+        tool("list_presentations", "Latihan presentasi, terbaru di atas, dan fokus latihan minggu ini.", true, json!({})),
+        tool("add_presentation", "Mencatat satu latihan presentasi hari ini.", false, json!({
+            "topic": text("Materi yang dijelaskan"),
+            "focus": { "type": "string", "enum": crate::presentations::FOCUSES },
+            "target_minutes": { "type": "integer", "enum": crate::presentations::TARGET_MINUTES },
+            "seconds": { "type": "integer", "minimum": 1, "description": "Lama bicara sebenarnya dalam detik, dari pengguna" },
+            "fix": text("Satu hal yang diperbaiki di latihan berikutnya"),
+        })),
+        tool("list_labs", "Mata kuliah praktikum dan hari labnya. day null = belum diatur.", true, json!({})),
+        tool("set_lab_day", "Mengatur hari lab satu praktikum, atau null untuk menghapusnya.", false, json!({
+            "folder": text("folder dari list_labs"),
+            "day": { "type": ["string", "null"], "description": "Senin sampai Minggu, atau null" },
+        })),
+        tool("due_labs", "Praktikum yang datanya belum diolah, dari hari ini sampai 6 hari lalu.", true, json!({})),
+        tool("mark_lab", "Menandai data praktikum sudah diolah, atau hari itu tidak ada lab. Panggil due_labs dulu.", false, json!({
+            "folder": text("folder dari due_labs"),
+            "date": date("date dari due_labs"),
+            "processed": { "type": "boolean", "description": "true = data sudah diolah, false = tidak ada lab" },
+        })),
+        tool("english_days", "Tanggal latihan bahasa Inggris di Duolingo dan Stimuler, 4 minggu terakhir.", true, json!({})),
+        tool("mark_english", "Menandai pengguna sudah atau belum latihan di satu aplikasi bahasa Inggris. Hanya hari di minggu ini, sampai hari ini.", false, json!({
+            "app": { "type": "string", "enum": crate::english::APPS },
+            "date": date("Tanggal latihan, YYYY-MM-DD"),
+            "done": { "type": "boolean" },
+        })),
+        tool("list_gym", "Gerakan gym, terbaru di atas: semua set di latihan terakhir dan set terberat.", true, json!({})),
+        tool("add_gym_sets", "Mencatat set gym yang beban dan repetisinya sama. Panggil sekali per kombinasi, misalnya dua kali untuk 40 kg 2x8 lalu 1x6.", false, json!({
+            "date": date("Tanggal latihan, YYYY-MM-DD, paling lambat hari ini"),
+            "exercise": text("Nama gerakan. Pakai nama dari list_gym kalau sudah ada"),
+            "weight_kg": { "type": "number", "minimum": 0, "maximum": 1000, "description": "Beban dalam kg, 0 = tanpa beban tambahan" },
+            "reps": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Repetisi per set" },
+            "sets": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Jumlah set yang sama" },
+        })),
+        tool("list_gym_programs", "Program gym dan target tiap gerakan. next = beban berikutnya, reached = target tercapai di latihan terakhir, null = belum pernah dilatih.", true, json!({})),
+        tool("save_gym_program", "Membuat program gym, atau mengganti seluruh isi program yang ada. Target harus dari pengguna. Panggil list_gym_programs dulu; kirim ulang juga gerakan yang tidak berubah.", false, json!({
+            "old_name": { "type": ["string", "null"], "description": "Nama program yang diganti, atau null untuk program baru" },
+            "name": text("Nama program, misalnya Push"),
+            "exercises": { "type": "array", "minItems": 1, "items": {
+                "type": "object",
+                "required": ["exercise", "sets", "reps", "step_kg"],
+                "properties": {
+                    "exercise": text("Nama gerakan. Pakai nama dari list_gym kalau sudah ada"),
+                    "sets": { "type": "integer", "minimum": 1, "maximum": 20 },
+                    "reps": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Target repetisi di setiap set" },
+                    "step_kg": { "type": "number", "minimum": 0, "maximum": 100, "description": "Kenaikan beban saat target tercapai, 0 = tidak naik" },
+                },
+            } },
+        })),
+        tool("delete_gym_program", "Menghapus program gym, hanya kalau pengguna memintanya. Catatan set tidak ikut terhapus.", false, json!({ "name": text("Nama dari list_gym_programs") })),
+        tool("gym_week", "Tanggal latihan gym minggu ini dan target hari per minggu.", true, json!({})),
+        tool("set_gym_target", "Mengatur target hari latihan gym per minggu.", false, json!({ "days": { "type": "integer", "minimum": 1, "maximum": 7 } })),
+        tool("list_body_weights", "Catatan berat badan, terbaru di atas.", true, json!({})),
+        tool("add_body_weight", "Mencatat berat badan. Nilai lama di tanggal yang sama diganti.", false, json!({
+            "date": date("Tanggal timbang, YYYY-MM-DD, paling lambat hari ini"),
+            "weight": { "type": "number", "minimum": 20, "maximum": 400, "description": "Berat badan dalam kg" },
         })),
         tool("todays_review", "Isi evaluasi bertanggal hari ini, atau null.", true, json!({})),
         tool("save_review", "Menyimpan evaluasi mingguan untuk hari ini. Hanya bisa sekali. \
@@ -114,15 +174,37 @@ fn call(name: &str, a: &Value) -> AppResult<String> {
         "update_assignment" => saved(c::update_assignment(arg(a, "index")?, arg(a, "line")?, parse(a)?)),
         "mark_assignment" => saved(c::mark_assignment(arg(a, "index")?, arg(a, "line")?, arg(a, "done")?)),
         "active_session" => show(c::active_session()),
+        "list_categories" => show(c::list_categories()),
+        "add_category" => saved(c::add_category(arg(a, "name")?)),
         "start_session" => show(c::start_session(arg(a, "category")?)),
         "save_session" => saved(c::save_session(chrono::Local::now(), arg(a, "minutes")?)),
         "discard_session" => saved(c::discard_session()),
+        "todays_minutes" => show(c::todays_minutes()),
+        "week_plan" => show(c::week_plan()),
         "hours_progress" => show(c::hours_progress()),
         "on_time_progress" => show(c::on_time_progress()),
         "output_progress" => show(c::output_progress()),
+        "list_materials" => show(c::list_materials()),
         "list_scores" => show(c::list_scores()),
         "diagnostic_topics" => show(c::diagnostic_topics()),
         "add_scores" => saved(c::add_scores(arg(a, "scores")?)),
+        "list_presentations" => show(c::list_presentations()),
+        "add_presentation" => saved(c::add_presentation(parse(a)?)),
+        "list_labs" => show(c::list_labs()),
+        "set_lab_day" => saved(c::set_lab_day(arg(a, "folder")?, arg(a, "day")?)),
+        "due_labs" => show(c::due_labs()),
+        "mark_lab" => saved(c::mark_lab(arg(a, "folder")?, arg(a, "date")?, arg(a, "processed")?)),
+        "english_days" => show(c::english_days()),
+        "mark_english" => saved(c::mark_english(arg(a, "app")?, arg(a, "date")?, arg(a, "done")?)),
+        "list_gym" => show(c::list_gym()),
+        "add_gym_sets" => saved(c::add_gym_sets(parse(a)?)),
+        "list_gym_programs" => show(c::list_gym_programs()),
+        "save_gym_program" => saved(c::save_gym_program(parse(a)?)),
+        "delete_gym_program" => saved(c::delete_gym_program(arg(a, "name")?)),
+        "gym_week" => show(c::gym_week()),
+        "set_gym_target" => saved(c::set_gym_target(arg(a, "days")?)),
+        "list_body_weights" => show(c::list_body_weights()),
+        "add_body_weight" => saved(c::add_body_weight(arg(a, "date")?, arg(a, "weight")?)),
         "todays_review" => show(c::todays_review()),
         "save_review" => saved(c::save_review(parse(a)?)),
         _ => Err(format!("Tool \"{name}\" tidak dikenal.")),

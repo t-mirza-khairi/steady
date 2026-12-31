@@ -1,187 +1,300 @@
 <script lang="ts">
   import {
-    activeSession, formatMinutes, today, formatClock, CATEGORIES, isUrgent, daysLeft, daysLeftText, formatDate, assignments, runCommand, clock,
+    todaysMinutes, formatMinutes, today, isUrgent, daysLeft, daysLeftText, formatDate, formatTime, startMinute, assignments, clock, hours, onTime,
+    output, sum, week, ICONS, COLORS, dueLabs, runCommand,
   } from "./data.svelte";
-  import FocusIllustration from "./FocusIllustration.svelte";
+  import English from "./English.svelte";
   import Icon from "./Icon.svelte";
 
   let { openAssignments }: { openAssignments: () => void } = $props();
 
-  const FIRST_STEPS: Record<string, string> = {
-    Matematika: "Lihat satu contoh soal, tutup, lalu kerjakan ulang.",
-    Laporan: "Buka laporan dan tulis satu kalimat tujuan.",
-    "Teori lain": "Tulis 5 poin dari ingatan, baru cek slide.",
-    Rust: "Buka proyek Rust dan jalankan cargo test.",
-    Video: "Tulis alurnya: masalah, ide utama, satu contoh, kesimpulan.",
-  };
-
-  let chosen = $state("");
-  let error = $state("");
-  let busy = $state(false);
-  let stoppedAt = $state<number>();
-  let minutes = $state<number>();
-
   const h = $derived(today.value);
   const urgent = $derived((assignments.value ?? []).filter(isUrgent));
-  const defaultCategory = $derived(h?.minimum ? "Matematika" : (h?.blocks.find((b) => b.category)?.category ?? "Matematika"));
-  const category = $derived(chosen || defaultCategory);
-  const firstStep = $derived(h?.first_step ?? (urgent.find((t) => t.first_step)?.first_step || FIRST_STEPS[category]));
   // A comma list ending in ", dan" is one sentence, not separate criteria.
   const criteria = $derived(h?.done_when ? (h.done_when.includes(", dan ") ? [h.done_when] : h.done_when.split(", ")) : []);
-  const seconds = $derived(activeSession.value ? ((stoppedAt ?? clock.now) - Date.parse(activeSession.value.start)) / 1000 : 0);
-  const maxMinutes = $derived(Math.max(1, Math.ceil(seconds / 60)));
 
-  async function run(command: string, args = {}) {
-    busy = true;
-    error = await runCommand(command, args);
-    busy = false;
-    return !error;
+  let markingLab = $state(false);
+  let labError = $state("");
+  async function markLab(folder: string, date: string, processed: boolean) {
+    markingLab = true;
+    labError = await runCommand("mark_lab", { folder, date, processed });
+    markingLab = false;
   }
-  async function start() {
-    clock.now = Date.now();
-    await run("start_session", { category });
-  }
-  function stop() {
-    stoppedAt = Date.now();
-    minutes = Math.max(1, Math.round((stoppedAt - Date.parse(activeSession.value!.start)) / 60_000));
-  }
-  async function save(e: SubmitEvent) {
-    e.preventDefault();
-    if (await run("save_session", { end: new Date(stoppedAt!).toISOString(), minutes })) stoppedAt = undefined;
-  }
-  async function discard() {
-    if (await run("discard_session")) stoppedAt = undefined;
-  }
+
+  type Blocks = { name: string; minutes: number }[];
+  const total = (blocks: Blocks) => sum(blocks.map((b) => b.minutes));
+  /** Minutes after midnight when block `i` starts. */
+  const blockStart = (date: string, blocks: Blocks, i: number) => startMinute(date) + total(blocks.slice(0, i));
+  /** "1j 30m", for the narrow columns in the day bars. */
+  const shortMinutes = (n: number) => formatMinutes(n).replace(" jam", "j").replace(" mnt", "m");
+  const percent = (a: number, b: number) => (b ? Math.min(100, Math.round((a / b) * 100)) : null);
+
+  const days = $derived(week.value ?? []);
+  const todayIndex = $derived(days.findIndex((d) => d.date === h?.date));
+  // Yesterday, today and tomorrow, or the nearest three days at either end of the week.
+  const near = $derived(days.slice(Math.min(4, Math.max(0, todayIndex - 1))).slice(0, 3));
+
+  // The chart counts hours from the start of each day's session, so evenings and Sunday morning share one scale.
+  const chartHours = $derived(Math.max(2, Math.ceil(Math.max(0, ...days.map((d) => total(d.blocks))) / 60)));
+  let laneWidth = $state(0);
+  /** The block's name, or its first word, if it fits. The width is an estimate for 12px text plus the tag's padding. */
+  const label = (b: { name: string; minutes: number }) => {
+    const width = (b.minutes / 60 / chartHours) * laneWidth;
+    return [b.name, b.name.split(" ")[0]].find((n) => n.length * 6 + ((n.match(/m/gi)?.length ?? 0) - (n.match(/[ijl]/g)?.length ?? 0)) * 3 + 19 <= width);
+  };
+  const elapsed = $derived(h ? new Date(clock.now).getHours() * 60 + new Date(clock.now).getMinutes() - startMinute(h.date) : -1);
+
+  const current = $derived(hours.value?.at(-1));
+  const stats = $derived([
+    { name: "Jam belajar", color: "accent", value: current ? percent(sum(current.minutes), sum(current.target)) : null },
+    { name: "Tugas selesai H-2", color: "leaf", value: onTime.value ? percent(onTime.value.on_time, onTime.value.total) : null },
+    { name: "Video dan commit", color: "lime", value: output.value ? (Number(output.value.video > 0) + Number(output.value.commit > 0)) * 50 : null },
+  ]);
 </script>
 
-<div class="stack">
-  {#if h}
-    <header>
-      <p class="pill date"><Icon name="calendar" size={16} />{formatDate(h.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
-      <h1>{h.minimum ? "Minggu minimum" : h.focus}</h1>
-    </header>
-  {:else if today.error}
-    <h1>Hari ini</h1>
-    <p class="alert" role="alert">{today.error}</p>
-  {/if}
+<div class="page">
+  <header>
+    <h1>{h ? (h.minimum ? "Minggu minimum" : h.focus) : "Hari ini"}</h1>
+    {#if h}<p class="muted">{h.day_off ? "Hari ini tidak ada jadwal belajar" : "Fokus belajar hari ini"}</p>{/if}
+    {#if today.error}<p class="alert" role="alert">{today.error}</p>{/if}
+  </header>
 
-  <section class="card stack focus">
-    {#if activeSession.error}
-      <p class="alert" role="alert">{activeSession.error} Perbaiki atau pindahkan file itu dulu supaya timer bisa dipakai.</p>
-    {:else if activeSession.value}
-      <div class="scene">
-        <div>
-          <p class="pill"><Icon name="timer" size={16} />Sedang belajar: {activeSession.value.category}</p>
-          <p class="clock numeric" role="timer">{formatClock(seconds)}</p>
-        </div>
-        <FocusIllustration />
-      </div>
-      {#if stoppedAt}
-        <form class="row" onsubmit={save}>
-          <label class="row">Catat <input class="minutes" type="number" min="1" max={maxMinutes} required bind:value={minutes} /> menit</label>
-          <button class="primary" disabled={busy}>Simpan sesi</button>
-          <button type="button" onclick={() => (stoppedAt = undefined)}>Lanjut belajar</button>
-          <button type="button" class="quiet" disabled={busy} onclick={discard}>Buang sesi</button>
-        </form>
-        <p class="small muted">Kurangi menitnya kalau tadi ada jeda atau lupa mematikan timer.</p>
-      {:else}
-        <div><button class="primary" onclick={stop}>Selesai</button></div>
-      {/if}
-    {:else}
-      <div class="scene">
-        <div class="stack">
-          <div>
-            <p class="pill"><Icon name="timer" size={16} />Langkah pertama, 5 menit</p>
-            <p class="first-step">{firstStep}</p>
-          </div>
-          <fieldset class="row">
-            <legend>Kategori</legend>
-            {#each CATEGORIES as k (k)}
-              <label class="category">
-                <input type="radio" name="category" checked={category === k} onchange={() => (chosen = k)} />{k}
-              </label>
-            {/each}
-          </fieldset>
-        </div>
-        <FocusIllustration />
-      </div>
-      <button class="primary large" disabled={busy || activeSession.value === undefined} onclick={start}><Icon name="play" />Mulai belajar</button>
-    {/if}
-    {#if error}<p class="alert" role="alert">{error}</p>{/if}
-  </section>
-
-  {#if h && (h.minimum || h.blocks.length > 0)}
-    <section class="card stack">
-      <h2><Icon name="plan" size={22} />Rencana hari ini</h2>
-      {#if h.minimum}
-        <ul>{#each h.minimum as m, i (i)}<li>{m}</li>{/each}</ul>
-      {:else}
-        <ul>{#each h.blocks as b, i (i)}<li class="row between"><span class="block"><Icon name="done" size={20} />{b.name}</span><span class="badge numeric"><Icon name="timer" size={16} />{formatMinutes(b.minutes)}</span></li>{/each}</ul>
-        {#if criteria.length}
-          <div class="criteria">
-            <span class="muted">Selesai kalau:</span>
-            <ul>{#each criteria as c, i (i)}<li><Icon name="check" size={16} />{c}</li>{/each}</ul>
-          </div>
-        {/if}
-      {/if}
+  {#if dueLabs.error || labError || dueLabs.value?.length}
+    <section class="panel-form stack" aria-label="Data praktikum">
+      {#each [dueLabs.error, labError].filter(Boolean) as e, i (i)}<p class="alert" role="alert">{e}</p>{/each}
+      <ul class="items">
+        {#each dueLabs.value ?? [] as l (l.folder)}
+          {const late = $derived(-daysLeft(l.date))}
+          <li>
+            <span class="mark"><Icon name="flask" /></span>
+            <div>
+              <p>{late > 0 ? "Data belum diolah" : "Olah datanya malam ini"}: {l.name}</p>
+              <p class={["small", late > 0 ? "danger" : "muted"]}>{late > 0 ? `Lab ${formatDate(l.date, { weekday: "long" })}, ${late} hari lalu` : "Lab hari ini"}</p>
+            </div>
+            <span class="row">
+              <button class="primary" disabled={markingLab} aria-label="Sudah diolah: {l.name}" onclick={() => markLab(l.folder, l.date, true)}>Sudah diolah</button>
+              <button class="quiet" disabled={markingLab} aria-label="Tidak ada lab: {l.name}" onclick={() => markLab(l.folder, l.date, false)}>Tidak ada lab</button>
+            </span>
+          </li>
+        {/each}
+      </ul>
     </section>
   {/if}
 
-  <section class="card stack">
-    <div class="row between">
-      <h2 class="urgent"><Icon name="bell" size={22} />Tugas mendesak</h2>
-      <button class="quiet all" onclick={openAssignments}>Semua tugas<Icon name="arrow" size={16} /></button>
-    </div>
-    {#if assignments.error}
-      <p class="alert" role="alert">{assignments.error}</p>
-    {:else}
+  <div class="columns top">
+    <section class="days" aria-label="Belajar per hari">
+      {#if week.error}<p class="alert" role="alert">{week.error}</p>{/if}
+      {#each near as d (d.date)}
+        {const target = $derived(total(d.blocks))}
+        {const done = $derived(percent(d.minutes, target))}
+        {const when = $derived(d.date === h?.date ? "today" : d.date < (h?.date ?? "") ? "past" : "next")}
+        <article class={["day", when]}>
+          <p class="date"><span>{formatDate(d.date, { weekday: "short" })}</span><strong class="numeric">{formatDate(d.date, { day: "numeric" })}</strong></p>
+          <div class="what">
+            <p class="name" title={d.blocks.map((b) => b.name).join(", ")}>{d.blocks.map((b) => b.name).join(", ") || (h?.minimum ? "Minggu minimum" : "Tanpa jadwal")}</p>
+            {#if done !== null && when !== "next"}
+              <p class="done">
+                <svg width="56" height="12" viewBox="0 0 56 12" aria-hidden="true">
+                  <path d="M2 8c9 0 10-5 19-5s11 6 20 6 8-3 13-3" /><path d="M2 8c9 0 10-5 19-5s11 6 20 6 8-3 13-3" pathLength="100" stroke-dasharray="{done} 200" class={{ none: !done }} />
+                </svg>
+                <span class="percent numeric">{done}%</span>
+              </p>
+            {/if}
+          </div>
+          <dl class="numeric">
+            {#if when === "next"}
+              <div><dt>Mulai</dt><dd>{target ? formatTime(startMinute(d.date)) : "–"}</dd></div>
+            {:else}
+              <div><dt>Belajar</dt><dd>{shortMinutes(d.minutes)}</dd></div>
+            {/if}
+            <div><dt>Target</dt><dd>{target ? shortMinutes(target) : "–"}</dd></div>
+          </dl>
+        </article>
+      {/each}
+    </section>
+
+    <section class="stats">
+      <h2>Statistik</h2>
+      <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true">
+        <circle cx="52" cy="52" r="28" fill="var(--lime)" />
+        <g fill="none" stroke-width="4" transform="rotate(-90 52 52)">
+          {#each stats as s, i (s.name)}
+            <circle cx="52" cy="52" r="48" pathLength="300" stroke="var(--track)" stroke-dasharray="95 205" stroke-dashoffset={-100 * i} />
+            {#if s.value}<circle cx="52" cy="52" r="48" pathLength="300" stroke="var(--{s.color})" stroke-dasharray="{s.value * 0.95} 300" stroke-dashoffset={-100 * i} />{/if}
+          {/each}
+        </g>
+        <path d="M43 52l-7 9v9l8-5zM61 52l7 9v9l-8-5z" fill="#01575c" />
+        <path d="M52 24c9 8 11 19 11 28 0 6-2 11-4 15H45c-2-4-4-9-4-15 0-9 2-20 11-28z" fill="#5bb989" /><path d="M52 24c9 8 11 19 11 28 0 6-2 11-4 15h-7z" fill="#2f8f69" />
+        <path d="M52 24c3.5 3 6 6.5 7.7 10.5H44.3C46 30.5 48.5 27 52 24z" fill="#01575c" /><circle cx="52" cy="45" r="5" fill="#fff" stroke="#01575c" stroke-width="2.5" />
+        <path d="M47 67h10l-5 13z" fill="#f0a35c" />
+      </svg>
+      {#each [hours.error, onTime.error, output.error].filter(Boolean) as e, i (i)}<p class="alert small" role="alert">{e}</p>{/each}
       <ul>
-        {#each urgent as t (t.index)}
-          <li class="row between">
-            <span>{t.name} <span class="muted">{t.course}</span></span>
-            <span class={{ danger: daysLeft(t.personal_deadline) <= 0 }}>{daysLeftText(t.personal_deadline)}</span>
+        {#each stats as s (s.name)}
+          <li>
+            <span class="muted small">{s.name}</span><strong class="numeric small">{s.value === null ? "belum ada" : `${s.value}%`}</strong>
+            <div class="track"><div style:width="{s.value ?? 0}%" style:background="var(--{s.color})"></div></div>
           </li>
-        {:else}
-          {#if assignments.value}
-            <li class="row between">
-              <span class="muted">Tidak ada tugas dengan deadline pribadi dalam 3 hari.</span>
-              <span class="badge safe"><Icon name="plan" size={16} />Semua aman</span>
-            </li>
-          {/if}
         {/each}
       </ul>
+    </section>
+  </div>
+
+  <div class="columns">
+    {#if days.some((d) => d.blocks.length)}
+      <section class="stack">
+        <h2>Jadwal minggu ini</h2>
+        <div class="chart" style:--hours={chartHours}>
+          <div class="axis numeric" aria-hidden="true" bind:clientWidth={laneWidth}>
+            {#each { length: chartHours + 1 }, i (i)}<span style:left="{(i / chartHours) * 100}%">{i ? `${i} jam` : "Mulai"}</span>{/each}
+          </div>
+          <ul>
+            {#each days as d, row (d.date)}
+              <li class={{ current: d.date === h?.date }}>
+                <span class="weekday">{formatDate(d.date, { weekday: "short" })} <span class="numeric">{d.blocks.length ? formatTime(startMinute(d.date)) : ""}</span></span>
+                <div class="lane">
+                  {const now = $derived(d.date === h?.date && elapsed >= 0 && elapsed <= total(d.blocks) ? `${(elapsed / 60 / chartHours) * 100}%` : "")}
+                  <!-- The stem sits behind the blocks and runs down to the last row. -->
+                  {#if now}<i class="stem" style:left={now} style:height="{(days.length - row) * 100}%"></i>{/if}
+                  {#each d.blocks as b, i (i)}
+                    {const details = $derived(`${b.name}, ${formatTime(blockStart(d.date, d.blocks, i))}, ${formatMinutes(b.minutes)}`)}
+                    <span
+                      class={["block", { icon: !label(b) }]} role="img" aria-label={details} title={details} style:background="var(--{COLORS[b.category ?? ""] ?? "track"})" style:color={b.category === "Rust" ? "var(--white)" : b.category ? "var(--ink)" : "var(--text)"}
+                      style:left="{(total(d.blocks.slice(0, i)) / 60 / chartHours) * 100}%" style:width="{(b.minutes / 60 / chartHours) * 100}%">
+                      {#if label(b)}{label(b)}{:else}<Icon name={ICONS[b.category ?? ""] ?? "clipboard"} size={14} />{/if}
+                    </span>
+                  {/each}
+                  {#if now}<i class="now" title="Sekarang" style:left={now}></i>{/if}
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      </section>
     {/if}
-  </section>
+
+    <div class="lists">
+      {#if h && (h.minimum || h.blocks.length > 0)}
+        <section class="stack">
+          <h2>Rencana hari ini</h2>
+          {#if h.minimum}
+            <ul class="plain">{#each h.minimum as m, i (i)}<li>{m}</li>{/each}</ul>
+          {:else}
+            <ul class="items">
+              {#each h.blocks as b, i (i)}
+                <!-- shortcut: blocks sharing a category each show its full total, split it if a day's plan ever repeats one. -->
+                {const spent = $derived(b.category && todaysMinutes.value ? (todaysMinutes.value[b.category] ?? 0) : null)}
+                {const reached = $derived(spent !== null && spent >= b.minutes)}
+                <li>
+                  <span class={["mark", { reached }]}><Icon name={reached ? "check" : (ICONS[b.category ?? ""] ?? "clipboard")} /></span>
+                  <div><p>{b.name}</p><p class="small muted numeric">{reached ? "Tercapai, " : ""}{spent === null ? "" : `${formatMinutes(spent)}${reached ? "" : " dari "}`}{reached ? "" : formatMinutes(b.minutes)}</p></div>
+                  <span class="small muted numeric">{formatTime(blockStart(h.date, h.blocks, i))}</span>
+                </li>
+              {/each}
+            </ul>
+            {#if todaysMinutes.error}<p class="alert" role="alert">{todaysMinutes.error}</p>{/if}
+            {#if criteria.length}
+              <div class="small">
+                <p class="muted">Selesai kalau:</p>
+                <ul class="plain">{#each criteria as c, i (i)}<li>{c}</li>{/each}</ul>
+              </div>
+            {/if}
+          {/if}
+        </section>
+      {/if}
+
+      <English />
+
+      <section class="stack">
+        <h2>Tugas mendesak</h2>
+        {#if assignments.error}
+          <p class="alert" role="alert">{assignments.error}</p>
+        {:else}
+          <ul class="items">
+            {#each urgent as t (t.index)}
+              <li>
+                <span class="mark"><Icon name="bell" /></span>
+                <div><p>{t.name}</p><p class="small muted">{t.course}</p></div>
+                <span class={["small", daysLeft(t.personal_deadline) <= 0 ? "danger" : "muted"]}>{daysLeftText(t.personal_deadline)}</span>
+              </li>
+            {:else}
+              {#if assignments.value}
+                <li>
+                  <span class="mark reached"><Icon name="check" /></span>
+                  <div><p>Semua aman</p><p class="small muted">Tidak ada deadline pribadi dalam 3 hari</p></div>
+                </li>
+              {/if}
+            {/each}
+          </ul>
+        {/if}
+        <button class="primary all" onclick={openAssignments}>Lihat semua tugas</button>
+      </section>
+    </div>
+  </div>
 </div>
 
 <style>
-  h1 { margin-top: 10px; }
-  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px; border: 1px solid var(--pill-border); border-radius: 999px; background: var(--pill); color: var(--on-pill); font-weight: 500; }
-  .date { border-color: var(--border); background: var(--surface); color: var(--muted); }
-  .focus { container-type: inline-size; gap: 24px; border-color: var(--pill-border); border-radius: 14px; box-shadow: 0 8px 24px light-dark(rgb(30 80 140 / 10%), rgb(0 0 0 / 30%)); }
-  .scene { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
-  @container (max-width: 560px) { .scene > :global(svg) { display: none; } }
-  .clock { margin-top: 10px; font-size: 56px; font-weight: 600; line-height: 1.15; }
-  .first-step { margin-top: 12px; font-size: 28px; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; color: var(--lead-ink); text-wrap: balance; overflow-wrap: anywhere; }
-  .large { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 15px; font-size: 17px; box-shadow: 0 4px 10px rgb(33 67 179 / 22%); }
-  input.minutes { width: 84px; }
-  legend { margin-bottom: 8px; color: var(--text); }
-  .category { border: 2px solid transparent; border-radius: 8px; padding: 5px 12px; font-weight: 500; cursor: pointer; }
-  /* Same order as CATEGORIES. */
-  .category:nth-of-type(1) { background: var(--math); color: var(--on-math); }
-  .category:nth-of-type(2) { background: var(--report); color: var(--on-report); }
-  .category:nth-of-type(3) { background: var(--theory); color: var(--on-theory); }
-  .category:nth-of-type(4) { background: var(--rust); color: var(--on-rust); }
-  .category:nth-of-type(5) { background: var(--video); color: var(--on-video); }
-  .category:hover { border-color: var(--border); }
-  .category:has(:checked) { border-color: var(--accent); }
-  .category:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .category input { position: absolute; opacity: 0; pointer-events: none; }
-  .urgent :global(svg) { color: var(--alert-icon); }
-  .all { display: inline-flex; align-items: center; gap: 8px; margin-right: -14px; color: var(--accent); font-weight: 500; }
-  ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-  .block { display: flex; align-items: center; gap: 10px; font-weight: 500; }
-  .block :global(svg), .criteria :global(svg) { color: var(--muted); }
-  .criteria, .criteria ul { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-  .criteria li { display: flex; align-items: center; gap: 6px; }
+  .page { container-type: inline-size; gap: 28px; }
+  ul, dl, dd { margin: 0; padding: 0; list-style: none; }
+  .columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 36px 40px; align-items: start; }
+  .top { grid-template-columns: minmax(0, 1fr) 190px; gap: 36px; }
+
+  .days { display: grid; gap: 12px; }
+  .day { display: flex; align-items: center; gap: 16px; min-height: 80px; padding: 10px 16px 10px 10px; border-radius: 16px; color: var(--ink); }
+  .past { background: var(--lime); }
+  .today { background: var(--teal); color: var(--white); }
+  .next { background: var(--leaf); }
+  .date { flex: none; display: grid; place-content: center; justify-items: center; width: 58px; height: 60px; padding-right: 8px; border-radius: 10px 0 0 10px; background: var(--white); color: var(--ink); clip-path: var(--pointed); font-size: 13px; line-height: 1.3; }
+  .date strong { font-size: 20px; }
+  .what { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 14px; line-height: 1.3; }
+  .done { display: flex; align-items: center; gap: 8px; }
+  .done path { fill: none; stroke: currentColor; stroke-width: 2; opacity: 0.3; }
+  .done path + path { opacity: 1; }
+  .today .done path + path { stroke: var(--lime); }
+  .done path.none { display: none; }
+  .percent { padding: 1px 8px; border-radius: 999px; background: var(--white); color: var(--ink); font-size: 12px; font-weight: 500; }
+  .day dl { flex: none; display: grid; grid-template-columns: 72px 72px; gap: 8px; }
+  .day dt { font-size: 13px; }
+  .day dd { font-size: 15px; font-weight: 600; white-space: nowrap; }
+
+  .stats { display: grid; gap: 14px; justify-items: center; }
+  .stats h2 { font-size: 18px; }
+  .stats ul { width: 100%; display: grid; gap: 14px; }
+  .stats li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
+  .stats .track { width: 100%; }
+
+  .chart { font-size: 12px; }
+  .axis { position: relative; height: 24px; margin-left: 76px; color: var(--muted); }
+  .axis span { position: absolute; translate: -50%; white-space: nowrap; }
+  .axis span:last-child { translate: -100%; }
+  .axis span:first-child { translate: 0; }
+  .chart li { display: grid; grid-template-columns: 76px 1fr; align-items: center; height: 36px; color: var(--muted); }
+  .chart .current { color: var(--accent); font-weight: 600; }
+  .lane { position: relative; height: 100%; background: repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px calc((100% - 1px) / var(--hours))); }
+  .block { position: absolute; top: 4px; bottom: 4px; padding: 0 10px 0 9px; border-radius: 7px 0 0 7px; clip-path: var(--pointed); font-weight: 500; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .block.icon { display: grid; place-items: center; padding: 0 8px 0 2px; }
+  .block :global(svg) { display: block; }
+  .stem { position: absolute; top: 0; width: 2px; margin-left: -1px; background: linear-gradient(var(--text), var(--border)); }
+  .now { position: absolute; top: -5px; width: 12px; height: 12px; margin-left: -6px; border: 2px solid var(--bg); border-radius: 50%; background: var(--text); }
+
+  .lists { display: grid; gap: 22px; }
+  .columns .stack { gap: 12px; }
+  .items li > .small { flex: none; }
+  .panel-form { padding: 16px 20px; }
+  .panel-form .row { flex: none; }
+  .plain { display: grid; gap: 6px; }
+  .plain li { display: flex; gap: 10px; }
+  .plain li::before { content: ""; flex: none; width: 5px; height: 5px; margin-top: 0.6em; border-radius: 50%; background: var(--muted); }
+  .all { justify-self: center; padding: 9px 28px; box-shadow: 0 8px 18px rgb(1 87 92 / 20%); }
+
+  @container (max-width: 640px) {
+    .columns:not(.top) { grid-template-columns: minmax(0, 1fr); }
+  }
+  @container (max-width: 600px) {
+    .top { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: auto 1fr; gap: 6px 28px; }
+    .stats h2 { grid-column: 2; justify-self: start; }
+    .stats > svg { grid-row: 1 / span 2; }
+  }
 </style>

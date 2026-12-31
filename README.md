@@ -8,9 +8,13 @@ Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap berupa 
 - `npm test`: tes inti data, memakai salinan di `src-tauri/sample-data/`
 - Mencoba dengan salinan data: `open --env STUDY_DIR=/folder/salinan "Steady.app"`
 
+## Buka otomatis
+
+`~/Library/LaunchAgents/id.kuliah.pelacakbelajar.plist` membuka Steady di belakang saat masuk ke Mac, supaya notifikasi hariannya jalan. Untuk mematikannya, hapus file itu.
+
 ## Server MCP
 
-Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
+Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, kecuali membuka dan menambah file materi, dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
 
 ```bash
 claude mcp add --scope user pelacak-belajar -- "$HOME/Kuliah/app/Steady.app/Contents/MacOS/pelacak-belajar" --mcp
@@ -34,10 +38,21 @@ Versi terminalnya:
 |---|---|
 | `tugas.md` | Tabel tugas. Kolom "Tanggal selesai" ditambahkan di kanan saat pertama kali diubah. |
 | `data/sessions.csv` | `start,end,category,minutes` |
+| `data/categories.csv` | `name`: kategori tambahan. Yang bawaan tidak ditulis di sini. |
 | `data/scores.csv` | `date,kind,topic,correct,total` |
+| `data/presentations.csv` | `date,topic,focus,target_minutes,seconds,fix` |
+| `data/lab-days.csv` | `folder,day,since`: hari lab tiap praktikum |
+| `data/lab-log.csv` | `folder,date,processed`: `false` = hari itu tidak ada lab |
+| `data/english-log.csv` | `date,app`: hari latihan di Duolingo dan Stimuler |
+| `data/gym.csv` | `date,exercise,weight_kg,reps`: satu baris per set, `0` = tanpa beban tambahan |
+| `data/gym-programs.csv` | `program,exercise,sets,reps,step_kg`: target tiap gerakan dan kenaikan bebannya |
+| `data/gym-target.csv` | `days_per_week` |
+| `data/body-weight.csv` | `date,weight_kg`: satu nilai per tanggal |
 | `data/active-session.json` | Ada hanya selama timer berjalan |
+| `data/last-reminder.txt` | Tanggal pengingat terakhir, supaya muncul sekali sehari. Tidak dicadangkan. |
 | `data/backups/` | Salinan file sebelum setiap perubahan. Tidak dihapus otomatis. |
 | `minggu/YYYY-MM-DD.md` | Evaluasi |
+| `semester_4/<mata_kuliah>/` | Materi. File baru bisa ditambah, file yang ada tidak pernah diubah atau ditimpa. |
 
 Memulihkan cadangan: salin file dari `data/backups/` ke tempat asalnya dan hapus akhiran tanggalnya.
 
@@ -50,11 +65,20 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Minggu dihitung Senin sampai Minggu. Sesi masuk ke tanggal mulainya.
 - Target mulai 18 Januari 2027 dihitung dari tabel jadwal README, jadi mengubah tabel itu mengubah target. "Cadangan laporan" dan "evaluasi" tidak masuk target.
 - Target masa persiapan: 90 menit per hari, 4 jam hari Minggu, 0 saat libur. Semuanya masuk kategori fokus pertama hari itu. Rencana tidak membagi menit untuk video, jadi Video belum punya target.
+- Kategori tambahan punya jam belajar di Progres, tapi tidak punya target, karena jadwal README hanya dipetakan ke kategori bawaan. Nama yang sudah dipakai sesi jangan dihapus dari `categories.csv`.
 - Python, SQL, jaringan, elektronika, dan sejenisnya masuk "Teori lain".
 - Evaluasi yang memilih "minimum" berlaku untuk minggu Senin berikutnya. Targetnya 2 x 25 menit matematika.
 - Timer memakai jam dinding, jadi waktu saat Mac tidur ikut dihitung. Menitnya bisa dikurangi sebelum disimpan.
 - Mendesak = belum selesai dan deadline pribadi lewat atau dalam 3 hari, sama dengan jadwal rencana malam.
 - Persentase H-2 menghitung tugas yang selesai dengan tanggal, dan tugas belum selesai yang sudah lewat deadline pribadi.
 - Video minggu ini = file video di `video/` yang waktu ubahnya minggu ini. Commit = semua branch di semua repo dalam `rust/`.
+- Fokus latihan presentasi berganti tiap minggu yang ada latihannya, urut seperti README. Minggu tanpa latihan tidak melewatkan fokus.
+- Latihan presentasi yang sedang berjalan belum disimpan, jadi hilang kalau aplikasi ditutup. Latihan tidak dihitung sebagai video atau jam belajar.
+- Pengingat data praktikum muncul di Hari ini pada hari lab dan tetap ada sampai ditandai atau sampai lab berikutnya. Paling awal 18 Januari 2027, dan tidak pernah untuk lab sebelum harinya diatur.
+- Hari latihan bahasa Inggris ditandai sendiri, karena Steady tidak tersambung ke Duolingo atau Stimuler. Hanya minggu ini yang bisa diubah, dan latihannya tidak dihitung sebagai jam belajar.
+- Latihan gym tidak dihitung sebagai jam belajar. Set terbaik = beban terberat, lalu repetisi terbanyak. Set yang salah catat diperbaiki atau dihapus di `gym.csv`.
+- Target gym tercapai = di latihan terakhir ada cukup set dengan beban yang sama dan repetisi sesuai target. Beban berikutnya = beban itu ditambah kenaikannya. Kalau belum tercapai, sarannya mengulang beban terberat di latihan terakhir. Satu set yang lebih berat diabaikan, tapi dua atau lebih dianggap beban latihan yang sebenarnya. Riwayat gerakan dipakai bersama oleh semua program.
+- Hari latihan gym = tanggal yang punya paling sedikit satu set.
+- Notifikasi muncul sekali sehari mulai 18.30 (Minggu 08.30), hanya kalau latihan bahasa Inggris, data praktikum, atau tugas mendesak belum beres. Steady harus terbuka, dan izin notifikasinya aktif di System Settings. macOS tidak menampilkan notifikasi untuk aplikasi yang sedang di depan, jadi selama jendela Steady aktif, notifikasinya menunggu sampai kamu pindah ke aplikasi lain. Kalau Mac tidur sampai lewat tengah malam, pengingat hari itu dilewati.
 - README tidak punya langkah pertama per hari. Setelah 17 Januari dipakai langkah dari tugas paling mendesak, atau langkah umum per kategori.
 - Evaluasi yang sudah tersimpan hanya ditampilkan. Untuk mengubahnya, edit file `.md`-nya.
