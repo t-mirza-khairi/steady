@@ -96,6 +96,27 @@ fn keeps_existing_rows_and_surrounding_text() {
 }
 
 #[test]
+fn deletes_one_assignment_and_keeps_the_rest() {
+    let d = copy_data();
+    let table = content(&d);
+    let first = "|Numerik|Tugas 1|2027-02-01|2027-01-30|Baca soal|proses|\n";
+    let wrong = "| Sinyal | Salah | 2027-02-03 | 2027-02-01 | - | belum |\n";
+    let last = "| Sinyal | Laporan a\\|b | 2027-02-02 | 2027-01-31 | - | belum |\n\nCatatan bawah.\n";
+    let before = format!("{table}{first}{wrong}{last}");
+    fs::write(d.join("tugas.md"), &before).unwrap();
+
+    let t = assignments::list(&d).unwrap().into_iter().find(|t| t.name == "Salah").unwrap();
+    assignments::delete(&d, t.index, &t.line).unwrap();
+    assert_eq!(content(&d), format!("{table}{first}{last}"));
+    let backups: Vec<_> = fs::read_dir(d.join("data/backups")).unwrap().map(|f| fs::read_to_string(f.unwrap().path()).unwrap()).collect();
+    assert_eq!(backups, [before]);
+
+    // The next assignment has taken over the index.
+    assert!(assignments::delete(&d, t.index, &t.line).is_err());
+    assert_eq!(content(&d), format!("{table}{first}{last}"));
+}
+
+#[test]
 fn never_overwrites_a_broken_table() {
     let valid = content(&copy_data());
     for broken in [
@@ -120,6 +141,7 @@ fn never_overwrites_outside_edits() {
     let changed = content(&d).replace("Buka modul", "Diubah di editor");
     fs::write(d.join("tugas.md"), &changed).unwrap();
     assert!(assignments::mark(&d, t.index, &t.line, true, date("2027-02-01")).is_err());
+    assert!(assignments::delete(&d, t.index, &t.line).is_err());
     assert_eq!(content(&d), changed);
 }
 
@@ -961,7 +983,14 @@ fn mcp_answers_and_reports_errors() {
     assert_eq!(t[0]["personal_deadline"], "2027-02-08");
     assert!(call("mark_assignment", json!({ "index": 0, "line": "lama", "done": true })).0);
     assert!(!call("mark_assignment", json!({ "index": 0, "line": t[0]["line"], "done": true })).0);
-    assert!(assignments::list(&d).unwrap()[0].done);
+    let t = assignments::list(&d).unwrap().remove(0);
+    assert!(t.done);
+
+    let card = permission_card("delete_assignment", json!({ "index": t.index, "line": t.line }));
+    assert!(card.contains("Laporan 1") && card.contains("data/backups"), "{card}");
+    assert!(call("delete_assignment", json!({ "index": 0, "line": "lama" })).0);
+    assert_eq!(call("delete_assignment", json!({ "index": t.index, "line": t.line })), (false, "Berhasil.".into()));
+    assert!(assignments::list(&d).unwrap().is_empty());
 
     let days: Value = serde_json::from_str(&call("week_plan", json!({})).1).unwrap();
     for day in days.as_array().unwrap() {

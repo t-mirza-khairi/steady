@@ -96,6 +96,7 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Target gym tercapai = di latihan terakhir ada cukup set dengan beban yang sama dan repetisi sesuai target. Beban berikutnya = beban itu ditambah kenaikannya. Kalau belum tercapai, sarannya mengulang beban terberat di latihan terakhir. Satu set yang lebih berat diabaikan, tapi dua atau lebih dianggap beban latihan yang sebenarnya. Riwayat gerakan dipakai bersama oleh semua program.
 - Grafik beban memakai set terberat tiap hari latihan. Gerakan yang belum pernah diberi beban memakai repetisi terbanyak. Jarak titik mengikuti tanggal, dan sumbunya tidak mulai dari nol.
 - Sesi, skor, latihan presentasi, dan set gym bisa diubah atau dihapus, dan berat badan bisa dihapus. Hapus itu permanen. Sesi hanya bisa diubah kategori dan menitnya, dan latihan presentasi tetap di tanggalnya.
+- Tugas bisa dihapus di form "Ubah". Isi sebelumnya ada di salinan `tugas.md` di `data/backups/`.
 - Tanda praktikum bisa dibatalkan sampai 6 hari setelah labnya, selama praktikum itu masih bisa muncul lagi di Hari ini.
 - Hari latihan gym = tanggal yang punya paling sedikit satu set.
 - Notifikasi harian muncul sekali mulai 18.30 (Minggu 08.30), hanya kalau ada yang belum beres: latihan bahasa Inggris, data praktikum, tugas mendesak, target hari gym minggu ini, berat badan yang belum dicatat 7 hari, atau evaluasi mingguan (Sabtu dan Minggu).

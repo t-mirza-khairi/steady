@@ -45,6 +45,7 @@ pub fn tools() -> Vec<Value> {
         tool("mark_assignment", "Menandai tugas selesai (tanggal hari ini) atau belum. Panggil list_assignments dulu.", false, json!({
             "index": index, "line": line, "done": { "type": "boolean", "description": "Sudah selesai" },
         })),
+        tool("delete_assignment", "Menghapus satu tugas dari tugas.md. Hanya kalau pengguna memintanya. Panggil list_assignments dulu.", false, json!({ "index": index, "line": line })),
         tool("active_session", "Sesi belajar yang sedang berjalan, atau null.", true, json!({})),
         tool("list_categories", "Kategori belajar yang bisa dipakai.", true, json!({})),
         tool("add_category", "Menambah kategori belajar. Hanya kalau pengguna memintanya.", false, json!({ "name": text("Nama kategori, paling panjang 24 huruf") })),
@@ -225,6 +226,7 @@ fn call(name: &str, a: &Value) -> AppResult<String> {
         "add_assignment" => saved(c::add_assignment(parse(a)?)),
         "update_assignment" => saved(c::update_assignment(arg(a, "index")?, arg(a, "line")?, parse(a)?)),
         "mark_assignment" => saved(c::mark_assignment(arg(a, "index")?, arg(a, "line")?, arg(a, "done")?)),
+        "delete_assignment" => saved(c::delete_assignment(arg(a, "index")?, arg(a, "line")?)),
         "active_session" => show(c::active_session()),
         "list_categories" => show(c::list_categories()),
         "add_category" => saved(c::add_category(arg(a, "name")?)),

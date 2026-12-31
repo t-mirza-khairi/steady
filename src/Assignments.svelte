@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import DeleteButton from "./DeleteButton.svelte";
   import { daysLeft, daysLeftText, formatDate, assignments, runCommand, type Assignment } from "./data.svelte";
 
   const empty = { course: "", name: "", real_deadline: "", first_step: "" };
@@ -47,6 +48,14 @@
     await tick();
     if (document.activeElement === document.body) e.submitter?.focus();
   }
+  async function deleted(message: string) {
+    error = message;
+    if (error) return;
+    open = false;
+    await tick();
+    // The row of the opener is gone, or shows another assignment.
+    addButton?.focus();
+  }
   async function mark(e: Event, t: Assignment) {
     const checkbox = e.currentTarget as HTMLInputElement;
     if (!(await send("mark_assignment", { index: t.index, line: t.line, done: checkbox.checked })))
@@ -74,7 +83,13 @@
       <label class="field"><span>Langkah pertama (5 menit)</span><input bind:value={form.first_step} /></label>
       <div class="row">
         <button class="primary" disabled={busy}>Simpan</button>
-        <button type="button" disabled={busy} onclick={close}>Batal</button>
+        <button type="button" class="quiet" disabled={busy} onclick={close}>Tutup</button>
+        {#if editing}
+          <!-- Opening another assignment must not keep the confirmation. -->
+          {#key editing}
+            <DeleteButton name={editing.name} command="delete_assignment" args={{ index: editing.index, line: editing.line }} onerror={deleted} />
+          {/key}
+        {/if}
         <span class="small muted">Deadline pribadi otomatis 2 hari lebih awal.</span>
       </div>
     </form>

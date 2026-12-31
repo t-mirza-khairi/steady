@@ -216,6 +216,13 @@ pub fn mark(root: &Path, index: usize, line: &str, done: bool, today: NaiveDate)
     save(root, d)
 }
 
+pub fn delete(root: &Path, index: usize, line: &str) -> AppResult<()> {
+    let _lock = lock(root)?;
+    let (mut d, _) = locate(root, index, line)?;
+    d.lines.remove(d.header_row + 2 + index);
+    save(root, d)
+}
+
 #[derive(Serialize, Debug, PartialEq, Default)]
 pub struct OnTime {
     pub on_time: usize,
