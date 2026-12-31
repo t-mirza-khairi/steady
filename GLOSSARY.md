@@ -57,3 +57,7 @@ Daftar gerakan gym untuk satu hari latihan, seperti Push. Tiap gerakan punya tar
 **Hari latihan gym** (di kode: `TrainingWeek.days`):
 Tanggal yang punya paling sedikit satu set gym.
 _Avoid_: Hari latihan (itu latihan bahasa Inggris)
+
+**Pengingat** (di kode: `Reminder`):
+Teks bebas yang muncul sekali sebagai notifikasi pada waktu yang dipilih pengguna.
+_Avoid_: Notifikasi harian (itu otomatis, tentang yang belum beres)

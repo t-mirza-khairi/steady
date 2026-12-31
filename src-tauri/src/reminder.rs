@@ -1,7 +1,8 @@
-//! Notifications: once a day about what is still open, when studying starts, and when the timer runs too long.
+//! Notifications: once a day about what is still open, when studying starts, when the timer runs too long, and at the times the user chose.
 use crate::files::{read_optional, AppResult};
-use crate::{assignments, english, gym, labs, plan, records, review};
+use crate::{assignments, db, english, gym, labs, plan, records, review};
 use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
+use serde::Serialize;
 use std::fs;
 use std::path::Path;
 
@@ -100,4 +101,53 @@ pub fn take_timer(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> 
         return Ok(None);
     }
     Ok(Some(format!("{} sudah {} jam {} menit. Simpan sesinya kalau sudah selesai.", session.category, elapsed / 60, elapsed % 60)))
+}
+
+/// Set by the user for one moment. Deleted once it is shown.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Reminder {
+    pub id: i64,
+    pub at: NaiveDateTime,
+    pub text: String,
+}
+
+/// `now` is included because the assistant has no clock.
+#[derive(Serialize)]
+pub struct Reminders {
+    pub now: NaiveDateTime,
+    pub reminders: Vec<Reminder>,
+}
+
+/// Earliest first.
+pub fn list(root: &Path) -> AppResult<Vec<Reminder>> {
+    db::rows(&db::open(root)?, "SELECT id, at, text FROM reminders ORDER BY at, id", (), |r| Ok(Reminder { id: r.get(0)?, at: r.get(1)?, text: r.get(2)? }))
+}
+
+pub fn add(root: &Path, at: NaiveDateTime, text: &str, now: NaiveDateTime) -> AppResult<()> {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return Err("Isi teks pengingat.".into());
+    }
+    if at <= now {
+        return Err(format!("Waktu pengingat sudah lewat. Sekarang {}.", now.format("%Y-%m-%d %H.%M")));
+    }
+    db::change(root, |tx| db::execute(tx, "INSERT INTO reminders (at, text) VALUES (?1, ?2)", (at, text)).map(drop))
+}
+
+pub fn delete(root: &Path, id: i64) -> AppResult<()> {
+    db::change(root, |tx| db::execute_one(tx, "DELETE FROM reminders WHERE id = ?1", [id]))
+}
+
+/// The reminders whose time has come, which are deleted. One that is late also says when it was meant for.
+pub fn take_due(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> {
+    let due: Vec<_> = list(root)?.into_iter().filter(|r| r.at <= now).collect();
+    if due.is_empty() {
+        return Ok(None);
+    }
+    db::change(root, |tx| due.iter().try_for_each(|r| db::execute(tx, "DELETE FROM reminders WHERE id = ?1", [r.id]).map(drop)))?;
+    let lines: Vec<_> = due
+        .into_iter()
+        .map(|r| if (now - r.at).num_minutes() < 5 { r.text } else { format!("{} (untuk {})", r.text, r.at.format("%Y-%m-%d %H.%M")) })
+        .collect();
+    Ok(Some(lines.join("\n")))
 }

@@ -45,7 +45,7 @@ Versi terminalnya, yang selalu mulai dengan model bawaan Claude:
 | File | Isi |
 |---|---|
 | `tugas.md` | Tabel tugas. Kolom "Tanggal selesai" ditambahkan di kanan saat pertama kali diubah. |
-| `data/steady.db` | Sesi, timer yang berjalan, kategori tambahan, skor, latihan presentasi, hari lab, latihan bahasa Inggris, gym, dan berat badan |
+| `data/steady.db` | Sesi, timer yang berjalan, kategori tambahan, skor, latihan presentasi, hari lab, latihan bahasa Inggris, gym, berat badan, dan pengingat yang belum muncul |
 | `data/last-reminder.txt`, `data/last-start-reminder.txt`, `data/last-timer-reminder.txt` | Pengingat terakhir, supaya tidak muncul dua kali. Tidak dicadangkan. |
 | `data/.lock` | Kunci supaya aplikasi dan server MCP tidak menulis `tugas.md` bersamaan. Selalu kosong. |
 | `data/backups/` | `steady.db.YYYYMMDD` dibuat sebelum perubahan pertama tiap hari, 30 terakhir disimpan. `tugas.md` disalin sebelum setiap perubahan dan tidak dihapus otomatis. |
@@ -90,6 +90,7 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Notifikasi harian muncul sekali mulai 18.30 (Minggu 08.30), hanya kalau ada yang belum beres: latihan bahasa Inggris, data praktikum, tugas mendesak, target hari gym minggu ini, berat badan yang belum dicatat 7 hari, atau evaluasi mingguan (Sabtu dan Minggu).
 - Notifikasi mulai belajar muncul sekali pada jam mulai di `README.md` folder Kuliah, kecuali saat libur, minggu minimum, timer sudah berjalan, atau menit rencana hari itu sudah tercapai.
 - Notifikasi timer muncul saat sesi mencapai menit rencana hari itu (90 menit kalau tidak ada rencana), lalu tiap jam sampai sesinya disimpan atau dibuang.
+- Pengingat dengan tanggal, jam, dan teks bebas dibuat, dilihat, dan dihapus lewat Asisten atau MCP. Muncul sekali lalu dihapus. Kalau Steady tertutup atau Mac tidur saat waktunya, pengingat muncul begitu Steady aktif lagi, dengan waktu aslinya.
 - Untuk semua notifikasi, Steady harus terbuka, dan izin notifikasinya aktif di System Settings. macOS tidak menampilkan notifikasi untuk aplikasi yang sedang di depan, jadi selama jendela Steady aktif, notifikasinya menunggu sampai kamu pindah ke aplikasi lain. Kalau Mac tidur sampai lewat tengah malam, pengingat hari itu dilewati.
 - README tidak punya langkah pertama per hari. Setelah 17 Januari dipakai langkah dari tugas paling mendesak, atau langkah umum per kategori.
 - Evaluasi yang sudah tersimpan hanya ditampilkan. Untuk mengubahnya, edit file `.md`-nya.

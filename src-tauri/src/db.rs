@@ -28,6 +28,9 @@ const SCHEMA: &str = "
     CREATE TABLE body_weights (date TEXT PRIMARY KEY, weight_kg REAL NOT NULL);
 ";
 
+/// Added after databases were already in use. The version stays the same, so an older Steady can still open the file.
+const REMINDERS: &str = "CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, text TEXT NOT NULL)";
+
 /// `user_version` of the database: empty, imported while the old files are still in place, and ready.
 const EMPTY: i64 = 0;
 const IMPORTED: i64 = 1;
@@ -78,6 +81,7 @@ pub fn open(root: &Path) -> AppResult<Connection> {
     if version(&db)? > READY {
         return Err(format!("{FILE} dibuat oleh Steady yang lebih baru. Pasang versi terbarunya dulu."));
     }
+    execute(&db, REMINDERS, ())?;
     if let Some(f) = migrate::old_file(root) {
         return Err(format!(
             "data/{f} muncul lagi, mungkin ditulis Steady versi lama yang masih berjalan. Tutup versi lama itu, pindahkan filenya dari data/, lalu catat ulang isinya yang belum ada."
