@@ -37,7 +37,15 @@ export interface Day {
   minutes: number;
   blocks: Today["blocks"];
 }
+export interface StudySession {
+  id: number;
+  start: string;
+  end: string;
+  category: string;
+  minutes: number;
+}
 export interface Score {
+  id: number;
   date: string;
   kind: string;
   topic: string;
@@ -51,10 +59,19 @@ export interface Course {
   files: { name: string; path: string; modified: string }[];
 }
 
+export interface Practice {
+  id: number;
+  date: string;
+  topic: string;
+  focus: string;
+  target_minutes: number;
+  seconds: number;
+  fix: string;
+}
 export interface Presentations {
   focus: string;
   focuses: string[];
-  practices: { date: string; topic: string; focus: string; target_minutes: number; seconds: number; fix: string }[];
+  practices: Practice[];
 }
 export interface Lab {
   folder: string;
@@ -63,6 +80,7 @@ export interface Lab {
   since: string | null;
 }
 export interface GymSet {
+  id: number;
   date: string;
   exercise: string;
   weight_kg: number;
@@ -100,6 +118,7 @@ export const today = new Source<Today>("today");
 export const assignments = new Source<Assignment[]>("list_assignments");
 export const categories = new Source<string[]>("list_categories");
 export const activeSession = new Source<{ start: string; category: string } | null>("active_session");
+export const sessions = new Source<StudySession[]>("list_sessions");
 export const todaysMinutes = new Source<Record<string, number>>("todays_minutes");
 export const week = new Source<Day[]>("week_plan");
 export const hours = new Source<Week[]>("hours_progress");
@@ -111,14 +130,16 @@ export const materials = new Source<Course[]>("list_materials");
 export const presentations = new Source<Presentations>("list_presentations");
 export const labs = new Source<Lab[]>("list_labs");
 export const dueLabs = new Source<{ folder: string; name: string; date: string }[]>("due_labs");
+export const markedLabs = new Source<{ folder: string; name: string; date: string; processed: boolean }[]>("marked_labs");
 export const english = new Source<{ name: string; days: string[] }[]>("english_days");
 export const gym = new Source<{ name: string; last: GymSet[]; best: GymSet; history: GymSet[] }[]>("list_gym");
+export const gymSets = new Source<GymSet[]>("list_gym_sets");
 export const gymPrograms = new Source<GymProgram[]>("list_gym_programs");
 export const gymWeek = new Source<{ days: string[]; target: number | null }>("gym_week");
 export const bodyWeights = new Source<{ date: string; weight_kg: number }[]>("list_body_weights");
 export const review = new Source<string | null>("todays_review");
 
-const sources = [today, assignments, categories, activeSession, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, english, gym, gymPrograms, gymWeek, bodyWeights, review];
+const sources = [today, assignments, categories, activeSession, sessions, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, markedLabs, english, gym, gymSets, gymPrograms, gymWeek, bodyWeights, review];
 export const loadAll = () => Promise.all(sources.map((s) => s.load()));
 
 /** Chosen on the Gym page and shared with the side panel. No date means today. */

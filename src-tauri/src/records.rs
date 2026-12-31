@@ -1,15 +1,18 @@
-//! Study sessions (data/sessions.csv), the running timer, and scores (data/scores.csv).
-use crate::files::{read_optional, file_name, write, AppResult};
+//! Study sessions, their categories, the running timer, and scores.
+use crate::db;
+use crate::files::AppResult;
 use chrono::{DateTime, Datelike, Days, FixedOffset, Local, NaiveDate, SubsecRound};
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Always available. The schedule in README.md is matched to these.
 pub const CATEGORIES: [&str; 5] = ["Matematika", "Laporan", "Teori lain", "Rust", "Video"];
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Session {
+    pub id: i64,
     pub start: DateTime<FixedOffset>,
     pub end: DateTime<FixedOffset>,
     pub category: String,
@@ -18,6 +21,9 @@ pub struct Session {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Score {
+    /// Not needed for a new score.
+    #[serde(default)]
+    pub id: i64,
     pub date: NaiveDate,
     /// One of SCORE_KINDS.
     pub kind: String,
@@ -32,40 +38,18 @@ pub struct ActiveSession {
     pub category: String,
 }
 
-pub fn read_csv<T: DeserializeOwned>(p: &Path, header: &[&str]) -> AppResult<Vec<T>> {
-    let Some(text) = read_optional(p)? else { return Ok(vec![]) };
-    let mut r = csv::Reader::from_reader(text.as_bytes());
-    if r.headers().map_err(|e| format!("{}: {e}", file_name(p)))? != header {
-        return Err(format!("{}: judul kolom harus \"{}\".", file_name(p), header.join(",")));
-    }
-    r.deserialize()
-        .enumerate()
-        .map(|(i, b)| b.map_err(|e| format!("{} baris {}: tidak terbaca ({e})", file_name(p), i + 2)))
-        .collect()
-}
-
-pub fn write_csv<T: Serialize>(root: &Path, p: &Path, rows: &[T]) -> AppResult<()> {
-    let mut w = csv::Writer::from_writer(vec![]);
-    for b in rows {
-        w.serialize(b).map_err(|e| e.to_string())?;
-    }
-    let text = String::from_utf8(w.into_inner().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    write(root, p, &text)
-}
-
-#[derive(Serialize, Deserialize)]
-struct NewCategory {
-    name: String,
-}
-
-fn added_categories(root: &Path) -> AppResult<Vec<NewCategory>> {
-    read_csv(&root.join("data/categories.csv"), &["name"])
-}
-
 /// The fixed categories, then the ones the user added.
-pub fn categories(root: &Path) -> AppResult<Vec<String>> {
-    let added = added_categories(root)?.into_iter().map(|c| c.name);
+pub fn categories_in(db: &Connection) -> AppResult<Vec<String>> {
+    let added = db::rows(db, "SELECT name FROM categories ORDER BY id", (), |r| r.get(0))?;
     Ok(CATEGORIES.map(String::from).into_iter().chain(added).collect())
+}
+
+pub fn categories(root: &Path) -> AppResult<Vec<String>> {
+    categories_in(&db::open(root)?)
+}
+
+fn check_category(db: &Connection, category: &str) -> AppResult<()> {
+    if categories_in(db)?.iter().any(|c| c == category) { Ok(()) } else { Err(format!("Kategori \"{category}\" tidak dikenal.")) }
 }
 
 pub fn add_category(root: &Path, name: &str) -> AppResult<()> {
@@ -73,65 +57,98 @@ pub fn add_category(root: &Path, name: &str) -> AppResult<()> {
     if name.is_empty() || name.chars().count() > 24 {
         return Err("Nama kategori harus 1 sampai 24 huruf.".into());
     }
-    if categories(root)?.iter().any(|c| c.to_lowercase() == name.to_lowercase()) {
-        return Err(format!("Kategori \"{name}\" sudah ada."));
-    }
-    let mut added = added_categories(root)?;
-    added.push(NewCategory { name });
-    write_csv(root, &root.join("data/categories.csv"), &added)
+    db::change(root, |tx| {
+        if categories_in(tx)?.iter().any(|c| c.to_lowercase() == name.to_lowercase()) {
+            return Err(format!("Kategori \"{name}\" sudah ada."));
+        }
+        db::execute(tx, "INSERT INTO categories (name) VALUES (?1)", [&name]).map(drop)
+    })
 }
 
+/// Only an added category without sessions.
+pub fn delete_category(root: &Path, name: &str) -> AppResult<()> {
+    if CATEGORIES.contains(&name) {
+        return Err(format!("Kategori \"{name}\" bawaan Steady dan tidak bisa dihapus."));
+    }
+    db::change(root, |tx| {
+        let used = db::rows(tx, "SELECT 1 FROM sessions WHERE category = ?1 UNION ALL SELECT 1 FROM active_session WHERE category = ?1", [name], |_| Ok(()))?;
+        if !used.is_empty() {
+            return Err(format!("Kategori \"{name}\" sudah dipakai sesi belajar, jadi tidak bisa dihapus."));
+        }
+        db::execute_one(tx, "DELETE FROM categories WHERE name = ?1", [name])
+    })
+}
+
+/// In the order they were saved.
 pub fn all_sessions(root: &Path) -> AppResult<Vec<Session>> {
-    let s: Vec<Session> = read_csv(&root.join("data/sessions.csv"), &["start", "end", "category", "minutes"])?;
-    let known = categories(root)?;
-    match s.iter().position(|s| !known.contains(&s.category)) {
-        Some(i) => Err(format!("sessions.csv baris {}: kategori \"{}\" tidak dikenal.", i + 2, s[i].category)),
-        None => Ok(s),
-    }
+    db::rows(&db::open(root)?, "SELECT id, started, ended, category, minutes FROM sessions ORDER BY id", (), |r| {
+        Ok(Session { id: r.get(0)?, start: r.get(1)?, end: r.get(2)?, category: r.get(3)?, minutes: r.get(4)? })
+    })
 }
 
-fn timer_path(root: &Path) -> PathBuf {
-    root.join("data/active-session.json")
+fn active_in(db: &Connection) -> AppResult<Option<ActiveSession>> {
+    let found = db::rows(db, "SELECT started, category FROM active_session", (), |r| Ok(ActiveSession { start: r.get(0)?, category: r.get(1)? }))?;
+    Ok(found.into_iter().next())
 }
 
 pub fn active_session(root: &Path) -> AppResult<Option<ActiveSession>> {
-    read_optional(&timer_path(root))?
-        .map(|t| serde_json::from_str(&t).map_err(|e| format!("active-session.json tidak terbaca: {e}")))
-        .transpose()
+    active_in(&db::open(root)?)
 }
 
 pub fn start(root: &Path, category: String, now: DateTime<Local>) -> AppResult<ActiveSession> {
-    if !categories(root)?.contains(&category) {
-        return Err(format!("Kategori \"{category}\" tidak dikenal."));
+    db::change(root, |tx| {
+        check_category(tx, &category)?;
+        if active_in(tx)?.is_some() {
+            return Err("Masih ada sesi yang berjalan.".into());
+        }
+        let b = ActiveSession { start: now.fixed_offset().trunc_subsecs(3), category };
+        db::execute(tx, "INSERT INTO active_session (id, started, category) VALUES (1, ?1, ?2)", (b.start, &b.category))?;
+        Ok(b)
+    })
+}
+
+fn stop(db: &Connection) -> AppResult<()> {
+    match db::execute(db, "DELETE FROM active_session", ())? {
+        0 => Err("Tidak ada sesi yang berjalan.".into()),
+        _ => Ok(()),
     }
-    if active_session(root)?.is_some() {
-        return Err("Masih ada sesi yang berjalan.".into());
-    }
-    all_sessions(root)?; // find a broken file now, not after 90 minutes of studying
-    let b = ActiveSession { start: now.fixed_offset().trunc_subsecs(3), category };
-    crate::files::create_new(&timer_path(root), &serde_json::to_vec(&b).unwrap())?;
-    Ok(b)
 }
 
 pub fn discard(root: &Path) -> AppResult<()> {
-    std::fs::remove_file(timer_path(root)).map_err(|e| format!("Gagal menghapus sesi berjalan: {e}"))
+    db::change(root, stop)
 }
 
-pub fn save_session(root: &Path, end: DateTime<Local>, minutes: u32) -> AppResult<()> {
-    let b = active_session(root)?.ok_or("Tidak ada sesi yang berjalan.")?;
-    let end = end.fixed_offset();
-    let elapsed = (end - b.start).num_seconds();
-    let max = (elapsed.max(0) as u32).div_ceil(60);
+/// A session cannot be longer than its timer ran.
+fn check_minutes(minutes: u32, start: DateTime<FixedOffset>, end: DateTime<FixedOffset>) -> AppResult<()> {
+    let max = ((end - start).num_seconds().max(0) as u32).div_ceil(60);
     if minutes < 1 || minutes > max {
         return Err(format!("Durasi harus antara 1 dan {max} menit."));
     }
-    let mut s = all_sessions(root)?;
-    // Already recorded if the app died right between the two steps below.
-    if !s.iter().any(|s| s.start == b.start) {
-        s.push(Session { start: b.start, end, category: b.category, minutes });
-        write_csv(root, &root.join("data/sessions.csv"), &s)?;
-    }
-    discard(root)
+    Ok(())
+}
+
+pub fn save_session(root: &Path, end: DateTime<Local>, minutes: u32) -> AppResult<()> {
+    let end = end.fixed_offset();
+    db::change(root, |tx| {
+        let b = active_in(tx)?.ok_or("Tidak ada sesi yang berjalan.")?;
+        check_minutes(minutes, b.start, end)?;
+        db::execute(tx, "INSERT INTO sessions (started, ended, category, minutes) VALUES (?1, ?2, ?3, ?4)", (b.start, end, b.category, minutes))?;
+        stop(tx)
+    })
+}
+
+pub fn update_session(root: &Path, id: i64, category: &str, minutes: u32) -> AppResult<()> {
+    db::change(root, |tx| {
+        check_category(tx, category)?;
+        for (start, end) in db::rows(tx, "SELECT started, ended FROM sessions WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))? {
+            check_minutes(minutes, start, end)?;
+        }
+        db::execute_one(tx, "UPDATE sessions SET category = ?2, minutes = ?3 WHERE id = ?1", (id, category, minutes))
+    })
+}
+
+pub fn delete_session(root: &Path, id: i64) -> AppResult<()> {
+    db::change(root, |tx| db::execute_one(tx, "DELETE FROM sessions WHERE id = ?1", [id]))
 }
 
 pub fn monday(t: NaiveDate) -> NaiveDate {
@@ -156,25 +173,43 @@ pub fn minutes_by_category(sessions: &[Session], first: NaiveDate, days: u64) ->
 }
 
 pub const SCORE_KINDS: [&str; 3] = ["diagnostic 1", "diagnostic 2", "quiz"];
-const SCORE_HEADER: [&str; 5] = ["date", "kind", "topic", "correct", "total"];
 
+/// In the order they were added.
 pub fn all_scores(root: &Path) -> AppResult<Vec<Score>> {
-    read_csv(&root.join("data/scores.csv"), &SCORE_HEADER)
+    db::rows(&db::open(root)?, "SELECT id, date, kind, topic, correct, total FROM scores ORDER BY id", (), |r| {
+        Ok(Score { id: r.get(0)?, date: r.get(1)?, kind: r.get(2)?, topic: r.get(3)?, correct: r.get(4)?, total: r.get(5)? })
+    })
+}
+
+fn check_score(s: &Score) -> AppResult<()> {
+    if !SCORE_KINDS.contains(&s.kind.as_str()) {
+        return Err(format!("Jenis skor \"{}\" tidak dikenal.", s.kind));
+    }
+    if s.topic.trim().is_empty() || s.total == 0 || s.correct > s.total {
+        return Err(format!("Skor \"{}\" tidak valid: {}/{}.", s.topic, s.correct, s.total));
+    }
+    Ok(())
 }
 
 pub fn add_scores(root: &Path, new: Vec<Score>) -> AppResult<()> {
     if new.is_empty() {
         return Err("Belum ada skor yang diisi.".into());
     }
-    for s in &new {
-        if !SCORE_KINDS.contains(&s.kind.as_str()) {
-            return Err(format!("Jenis skor \"{}\" tidak dikenal.", s.kind));
+    new.iter().try_for_each(check_score)?;
+    db::change(root, |tx| {
+        for s in new {
+            db::execute(tx, "INSERT INTO scores (date, kind, topic, correct, total) VALUES (?1, ?2, ?3, ?4, ?5)", (s.date, s.kind, s.topic, s.correct, s.total))?;
         }
-        if s.topic.trim().is_empty() || s.total == 0 || s.correct > s.total {
-            return Err(format!("Skor \"{}\" tidak valid: {}/{}.", s.topic, s.correct, s.total));
-        }
-    }
-    let mut all = all_scores(root)?;
-    all.extend(new);
-    write_csv(root, &root.join("data/scores.csv"), &all)
+        Ok(())
+    })
+}
+
+pub fn update_score(root: &Path, id: i64, s: Score) -> AppResult<()> {
+    check_score(&s)?;
+    let sql = "UPDATE scores SET date = ?2, kind = ?3, topic = ?4, correct = ?5, total = ?6 WHERE id = ?1";
+    db::change(root, |tx| db::execute_one(tx, sql, (id, s.date, s.kind, s.topic, s.correct, s.total)))
+}
+
+pub fn delete_score(root: &Path, id: i64) -> AppResult<()> {
+    db::change(root, |tx| db::execute_one(tx, "DELETE FROM scores WHERE id = ?1", [id]))
 }

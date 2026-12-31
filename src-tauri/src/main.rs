@@ -1,9 +1,11 @@
 mod chat;
+mod db;
 mod english;
 mod files;
 mod gym;
 mod labs;
 mod materials;
+mod migrate;
 mod records;
 mod reminder;
 mod review;

@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { presentations, formatClock, formatDate, runCommand, clock, today } from "./data.svelte";
   import Icon from "./Icon.svelte";
+  import Records from "./Records.svelte";
 
   const TARGETS = [3, 5, 10];
   const OUTLINE = ["Masalah", "Ide utama", "Satu contoh", "Kesimpulan"];
@@ -119,10 +120,14 @@
 
     <section class="stack">
       <h2>Riwayat latihan</h2>
-      <ul class="items">
-        {#each p.practices as r, i (p.practices.length - i)}
-          <li>
-            <span class="mark"><Icon name="mic" /></span>
+      {#if p.practices.length}
+        <Records
+          items={p.practices} icon="mic" name={(r) => `${r.topic}, ${formatDate(r.date)}`}
+          toForm={({ topic, focus, target_minutes, seconds, fix }) => ({ topic, focus, target_minutes, minutes: Math.floor(seconds / 60), seconds: seconds % 60, fix })}
+          update={(r, { minutes, ...form }) => ["update_presentation", { id: r.id, form: { ...form, seconds: minutes * 60 + form.seconds } }]}
+          remove={(r) => ["delete_presentation", { id: r.id }]}
+        >
+          {#snippet row(r)}
             <div>
               <p>{r.topic}</p>
               <p class="small muted">{capital(r.focus)}. Perbaiki: {r.fix}</p>
@@ -131,14 +136,26 @@
               <p>{formatDate(r.date, { day: "numeric", month: "short", year: r.date.slice(0, 4) === today.value?.date.slice(0, 4) ? undefined : "numeric" })}</p>
               <p>{short(r.seconds)} dari {r.target_minutes} menit</p>
             </div>
-          </li>
-        {:else}
+          {/snippet}
+          {#snippet fields(f)}
+            <label class="field"><span>Materi yang dijelaskan</span><input required pattern=".*\S.*" title="Tulis materinya dulu" bind:value={f.topic} /></label>
+            <div class="two-columns">
+              <label class="field"><span>Fokus</span><select bind:value={f.focus}>{#each p.focuses as x (x)}<option value={x}>{capital(x)}</option>{/each}</select></label>
+              <label class="field"><span>Target</span><select bind:value={f.target_minutes}>{#each TARGETS as t (t)}<option value={t}>{t} menit</option>{/each}</select></label>
+              <label class="field"><span>Lama bicara, menit</span><input type="number" min="0" required bind:value={f.minutes} /></label>
+              <label class="field"><span>Lama bicara, detik</span><input type="number" min="0" max="59" required bind:value={f.seconds} /></label>
+            </div>
+            <label class="field"><span>Satu hal yang diperbaiki</span><input required pattern=".*\S.*" title="Tulis satu hal dulu" bind:value={f.fix} /></label>
+          {/snippet}
+        </Records>
+      {:else}
+        <ul class="items">
           <li>
             <span class="mark"><Icon name="mic" /></span>
             <div><p>Belum ada latihan</p><p class="small muted">Latihan yang disimpan muncul di sini</p></div>
           </li>
-        {/each}
-      </ul>
+        </ul>
+      {/if}
     </section>
   {/if}
 </div>
@@ -152,5 +169,5 @@
   .clock { font-size: 64px; font-weight: 500; line-height: 1.1; }
   .outline { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 26px; margin: 0; padding: 0 0 0 18px; }
   .outline li::marker { color: var(--muted); }
-  .items .end { flex: none; text-align: right; }
+  .end { flex: none; text-align: right; }
 </style>

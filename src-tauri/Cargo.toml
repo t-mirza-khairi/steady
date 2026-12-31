@@ -14,3 +14,4 @@ serde_json = { version = "1", features = ["preserve_order"] }
 chrono = { version = "0.4", features = ["serde"] }
 csv = "1"
 tauri-plugin-notification = "2"
+rusqlite = { version = "0.44.0", features = ["bundled", "chrono"] }

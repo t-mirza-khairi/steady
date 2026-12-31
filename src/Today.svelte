@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     todaysMinutes, formatMinutes, today, isUrgent, daysLeft, daysLeftText, formatDate, formatTime, startMinute, assignments, clock, hours, onTime,
-    output, sum, week, ICONS, COLORS, dueLabs, runCommand,
+    output, sum, week, ICONS, COLORS, dueLabs, markedLabs, runCommand,
   } from "./data.svelte";
   import English from "./English.svelte";
   import Icon from "./Icon.svelte";
@@ -18,6 +18,11 @@
   async function markLab(folder: string, date: string, processed: boolean) {
     markingLab = true;
     labError = await runCommand("mark_lab", { folder, date, processed });
+    markingLab = false;
+  }
+  async function unmarkLab(folder: string, date: string) {
+    markingLab = true;
+    labError = await runCommand("unmark_lab", { folder, date });
     markingLab = false;
   }
 
@@ -59,7 +64,7 @@
     {#if today.error}<p class="alert" role="alert">{today.error}</p>{/if}
   </header>
 
-  {#if dueLabs.error || labError || dueLabs.value?.length}
+  {#if dueLabs.error || labError || dueLabs.value?.length || markedLabs.value?.length}
     <section class="panel-form stack" aria-label="Data praktikum">
       {#each [dueLabs.error, labError].filter(Boolean) as e, i (i)}<p class="alert" role="alert">{e}</p>{/each}
       <ul class="items">
@@ -75,6 +80,16 @@
               <button class="primary" disabled={markingLab} aria-label="Sudah diolah: {l.name}" onclick={() => markLab(l.folder, l.date, true)}>Sudah diolah</button>
               <button class="quiet" disabled={markingLab} aria-label="Tidak ada lab: {l.name}" onclick={() => markLab(l.folder, l.date, false)}>Tidak ada lab</button>
             </span>
+          </li>
+        {/each}
+        {#each markedLabs.value ?? [] as l (`${l.folder} ${l.date}`)}
+          <li>
+            <span class="mark reached"><Icon name="check" /></span>
+            <div>
+              <p>{l.processed ? "Data sudah diolah" : "Tidak ada lab"}: {l.name}</p>
+              <p class="small muted">Lab {formatDate(l.date, { weekday: "long", day: "numeric", month: "short" })}</p>
+            </div>
+            <button class="quiet" disabled={markingLab} aria-label="Batalkan tanda: {l.name}" onclick={() => unmarkLab(l.folder, l.date)}>Batalkan</button>
           </li>
         {/each}
       </ul>

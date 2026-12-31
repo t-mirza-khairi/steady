@@ -1,5 +1,5 @@
 //! The table in tugas.md. Rows that are not changed are kept exactly as they are.
-use crate::files::{read, write, AppResult};
+use crate::files::{lock, read, write, AppResult};
 use chrono::{Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -176,6 +176,7 @@ fn format_line(i: &AssignmentForm, status: &str, done_date: Option<NaiveDate>) -
 
 pub fn add(root: &Path, form: AssignmentForm) -> AppResult<()> {
     validate(&form)?;
+    let _lock = lock(root)?;
     let (mut d, _) = parse(&read(&root.join("tugas.md"))?)?;
     d.add_done_column();
     d.lines.insert(d.end, format_line(&form, "belum", None));
@@ -197,6 +198,7 @@ fn locate(root: &Path, index: usize, line: &str) -> AppResult<(Document, Assignm
 
 pub fn update(root: &Path, index: usize, line: &str, form: AssignmentForm) -> AppResult<()> {
     validate(&form)?;
+    let _lock = lock(root)?;
     let (mut d, t) = locate(root, index, line)?;
     d.add_done_column();
     let i = d.header_row + 2 + index;
@@ -205,6 +207,7 @@ pub fn update(root: &Path, index: usize, line: &str, form: AssignmentForm) -> Ap
 }
 
 pub fn mark(root: &Path, index: usize, line: &str, done: bool, today: NaiveDate) -> AppResult<()> {
+    let _lock = lock(root)?;
     let (mut d, t) = locate(root, index, line)?;
     d.add_done_column();
     let form = AssignmentForm { course: t.course, name: t.name, real_deadline: t.real_deadline, first_step: t.first_step };

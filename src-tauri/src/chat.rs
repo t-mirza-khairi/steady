@@ -154,6 +154,8 @@ fn warning(tool: &str) -> Option<&'static str> {
         "discard_session" => "Sesi yang sedang berjalan dibuang dan menitnya tidak tercatat. Ini tidak bisa dibatalkan.",
         "delete_gym_program" => "Program ini dan semua targetnya dihapus. Catatan set tetap ada.",
         "rename_exercise" => "Nama berubah di semua catatan set dan program. Kalau nama baru sudah dipakai, riwayat keduanya digabung dan tidak bisa dipisah lagi.",
+        "delete_category" => "Kategori ini dihapus dari pilihan.",
+        t if t.starts_with("delete_") => "Catatan ini dihapus permanen dan tidak bisa dikembalikan.",
         _ => return None,
     })
 }
@@ -195,7 +197,10 @@ fn ask_event(id: &str, tool: &str, input: &Value) -> Event {
         };
         (label.to_string(), lines)
     });
-    Event::Ask { id: id.into(), title: title.into(), warning: warning(name), fields: fields.collect(), input: input.clone() }
+    // An id says nothing to the user, so the record it stands for is shown first.
+    let record = input["id"].as_i64().and_then(|id| commands::describe(name, id).unwrap_or_else(Some));
+    let fields = record.map(|r| ("Catatan sekarang".into(), vec![r])).into_iter().chain(fields).collect();
+    Event::Ask { id: id.into(), title: title.into(), warning: warning(name), fields, input: input.clone() }
 }
 
 fn parse(line: &str) -> Result<Vec<Event>> {

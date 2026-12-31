@@ -44,7 +44,10 @@ pub fn open_items(root: &Path, today: NaiveDate) -> Option<String> {
         _ => Ok(false),
     }
     .map(|open| open.then(|| "Evaluasi mingguan belum diisi.".into()));
-    let lines: Vec<_> = [unused, labs, urgent, gym, weight, review].into_iter().filter_map(|l| l.unwrap_or_else(Some)).collect();
+    let mut lines: Vec<_> = [unused, labs, urgent, gym, weight, review].into_iter().filter_map(|l| l.unwrap_or_else(Some)).collect();
+    // Several checks read the same database, so they can fail with the same error.
+    let mut seen = std::collections::HashSet::new();
+    lines.retain(|l| seen.insert(l.clone()));
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 

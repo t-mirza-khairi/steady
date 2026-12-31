@@ -1,6 +1,6 @@
 # Steady
 
-Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap berupa file di folder itu.
+Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap di folder itu: catatan di satu database SQLite, sisanya file biasa. Alasannya ada di `docs/adr/0001-sqlite-untuk-data.md`.
 
 ## Perintah
 
@@ -17,7 +17,7 @@ Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap berupa 
 Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, kecuali membuka dan menambah file materi (hanya di aplikasi) dan mengganti nama gerakan gym (hanya di MCP, termasuk lewat Asisten), dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
 
 ```bash
-claude mcp add --scope user pelacak-belajar -- "$HOME/Kuliah/app/Steady.app/Contents/MacOS/pelacak-belajar" --mcp
+claude mcp add --scope user pelacak-belajar -- "$HOME/mirza/Developments/projects/steady/Steady.app/Contents/MacOS/pelacak-belajar" --mcp
 ```
 
 Untuk mencoba dengan salinan data, tambahkan `--env STUDY_DIR=/folder/salinan` sebelum `--`. Data yang dibaca lewat MCP dikirim ke model yang memakainya.
@@ -29,7 +29,7 @@ Halaman Asisten di aplikasi menjalankan `claude -p`, jadi Claude Code harus terp
 Versi terminalnya:
 
 ```bash
-"$HOME/Kuliah/app/Steady.app/Contents/MacOS/pelacak-belajar" --chat
+"$HOME/mirza/Developments/projects/steady/Steady.app/Contents/MacOS/pelacak-belajar" --chat
 ```
 
 ## File data
@@ -37,24 +37,21 @@ Versi terminalnya:
 | File | Isi |
 |---|---|
 | `tugas.md` | Tabel tugas. Kolom "Tanggal selesai" ditambahkan di kanan saat pertama kali diubah. |
-| `data/sessions.csv` | `start,end,category,minutes` |
-| `data/categories.csv` | `name`: kategori tambahan. Yang bawaan tidak ditulis di sini. |
-| `data/scores.csv` | `date,kind,topic,correct,total` |
-| `data/presentations.csv` | `date,topic,focus,target_minutes,seconds,fix` |
-| `data/lab-days.csv` | `folder,day,since`: hari lab tiap praktikum |
-| `data/lab-log.csv` | `folder,date,processed`: `false` = hari itu tidak ada lab |
-| `data/english-log.csv` | `date,app`: hari latihan di Duolingo dan Stimuler |
-| `data/gym.csv` | `date,exercise,weight_kg,reps`: satu baris per set, `0` = tanpa beban tambahan |
-| `data/gym-programs.csv` | `program,exercise,sets,reps,step_kg`: target tiap gerakan dan kenaikan bebannya |
-| `data/gym-target.csv` | `days_per_week` |
-| `data/body-weight.csv` | `date,weight_kg`: satu nilai per tanggal |
-| `data/active-session.json` | Ada hanya selama timer berjalan |
+| `data/steady.db` | Sesi, timer yang berjalan, kategori tambahan, skor, latihan presentasi, hari lab, latihan bahasa Inggris, gym, dan berat badan |
 | `data/last-reminder.txt`, `data/last-start-reminder.txt`, `data/last-timer-reminder.txt` | Pengingat terakhir, supaya tidak muncul dua kali. Tidak dicadangkan. |
-| `data/backups/` | Salinan file sebelum setiap perubahan. Tidak dihapus otomatis. |
+| `data/.lock` | Kunci supaya aplikasi dan server MCP tidak menulis `tugas.md` bersamaan. Selalu kosong. |
+| `data/backups/` | `steady.db.YYYYMMDD` dibuat sebelum perubahan pertama tiap hari, 30 terakhir disimpan. `tugas.md` disalin sebelum setiap perubahan dan tidak dihapus otomatis. |
+| `data/csv-lama/` | File CSV dari versi sebelum database. Tidak dibaca lagi. |
 | `minggu/YYYY-MM-DD.md` | Evaluasi |
 | `semester_4/<mata_kuliah>/` | Materi. File baru bisa ditambah, file yang ada tidak pernah diubah atau ditimpa. |
 
-Memulihkan cadangan: salin file dari `data/backups/` ke tempat asalnya dan hapus akhiran tanggalnya.
+Memulihkan cadangan: tutup Steady dan sesi Claude Code yang memakainya, salin file dari `data/backups/` ke tempat asalnya, lalu hapus akhiran tanggalnya. Perubahan setelah cadangan itu hilang.
+
+Melihat isi database atau mengekspornya: `sqlite3 -readonly -csv -header ~/Kuliah/data/steady.db "SELECT * FROM sessions"`.
+
+### Pindah dari CSV
+
+Versi pertama yang memakai database mengimpor file CSV lama saat pertama dibuka, lalu memindahkannya ke `data/csv-lama/`. Kalau ada baris yang tidak terbaca, tidak ada yang dipindah dan Steady menyebut file dan barisnya. Sebelum memasang versi itu, tutup Steady dan semua sesi Claude Code, karena server MCP versi lama masih menulis CSV. Kalau itu terjadi, Steady berhenti dan menyebut filenya.
 
 ## Penamaan
 
@@ -65,7 +62,7 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Minggu dihitung Senin sampai Minggu. Sesi masuk ke tanggal mulainya.
 - Target mulai 18 Januari 2027 dihitung dari tabel jadwal README, jadi mengubah tabel itu mengubah target. "Cadangan laporan" dan "evaluasi" tidak masuk target.
 - Target masa persiapan: 90 menit per hari, 4 jam hari Minggu, 0 saat libur. Semuanya masuk kategori fokus pertama hari itu. Rencana tidak membagi menit untuk video, jadi Video belum punya target.
-- Kategori tambahan punya jam belajar di Progres, tapi tidak punya target, karena jadwal README hanya dipetakan ke kategori bawaan. Nama yang sudah dipakai sesi jangan dihapus dari `categories.csv`.
+- Kategori tambahan punya jam belajar di Progres, tapi tidak punya target, karena jadwal README hanya dipetakan ke kategori bawaan. Hanya kategori tambahan yang belum dipakai sesi yang bisa dihapus.
 - Python, SQL, jaringan, elektronika, dan sejenisnya masuk "Teori lain".
 - Evaluasi yang memilih "minimum" berlaku untuk minggu Senin berikutnya. Targetnya 2 x 25 menit matematika.
 - Timer memakai jam dinding, jadi waktu saat Mac tidur ikut dihitung. Menitnya bisa dikurangi sebelum disimpan.
@@ -76,9 +73,11 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Latihan presentasi yang sedang berjalan belum disimpan, jadi hilang kalau aplikasi ditutup. Latihan tidak dihitung sebagai video atau jam belajar.
 - Pengingat data praktikum muncul di Hari ini pada hari lab dan tetap ada sampai ditandai atau sampai lab berikutnya. Paling awal 18 Januari 2027, dan tidak pernah untuk lab sebelum harinya diatur.
 - Hari latihan bahasa Inggris ditandai sendiri, karena Steady tidak tersambung ke Duolingo atau Stimuler. Hanya minggu ini yang bisa diubah, dan latihannya tidak dihitung sebagai jam belajar.
-- Latihan gym tidak dihitung sebagai jam belajar. Set terbaik = beban terberat, lalu repetisi terbanyak. Set yang salah catat diperbaiki atau dihapus di `gym.csv`. Kalau nama gerakan diganti ke nama yang sudah ada, riwayat keduanya digabung.
+- Latihan gym tidak dihitung sebagai jam belajar. Set terbaik = beban terberat, lalu repetisi terbanyak. Kalau nama gerakan diganti ke nama yang sudah ada, riwayat keduanya digabung.
 - Target gym tercapai = di latihan terakhir ada cukup set dengan beban yang sama dan repetisi sesuai target. Beban berikutnya = beban itu ditambah kenaikannya. Kalau belum tercapai, sarannya mengulang beban terberat di latihan terakhir. Satu set yang lebih berat diabaikan, tapi dua atau lebih dianggap beban latihan yang sebenarnya. Riwayat gerakan dipakai bersama oleh semua program.
 - Grafik beban memakai set terberat tiap hari latihan. Gerakan yang belum pernah diberi beban memakai repetisi terbanyak. Jarak titik mengikuti tanggal, dan sumbunya tidak mulai dari nol.
+- Sesi, skor, latihan presentasi, dan set gym bisa diubah atau dihapus, dan berat badan bisa dihapus. Hapus itu permanen. Sesi hanya bisa diubah kategori dan menitnya, dan latihan presentasi tetap di tanggalnya.
+- Tanda praktikum bisa dibatalkan sampai 6 hari setelah labnya, selama praktikum itu masih bisa muncul lagi di Hari ini.
 - Hari latihan gym = tanggal yang punya paling sedikit satu set.
 - Notifikasi harian muncul sekali mulai 18.30 (Minggu 08.30), hanya kalau ada yang belum beres: latihan bahasa Inggris, data praktikum, tugas mendesak, target hari gym minggu ini, berat badan yang belum dicatat 7 hari, atau evaluasi mingguan (Sabtu dan Minggu).
 - Notifikasi mulai belajar muncul sekali pada jam mulai di `README.md` folder Kuliah, kecuali saat libur, minggu minimum, timer sudah berjalan, atau menit rencana hari itu sudah tercapai.

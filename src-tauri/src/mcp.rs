@@ -18,7 +18,7 @@ fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Va
         "name": name,
         "description": description,
         "inputSchema": { "type": "object", "properties": properties, "required": required },
-        "annotations": { "readOnlyHint": read_only, "destructiveHint": (["discard_session", "delete_gym_program", "rename_exercise"].contains(&name)), "openWorldHint": false },
+        "annotations": { "readOnlyHint": read_only, "destructiveHint": (name.starts_with("delete_") || ["discard_session", "rename_exercise"].contains(&name)), "openWorldHint": false },
     })
 }
 
@@ -30,6 +30,7 @@ pub fn tools() -> Vec<Value> {
     let index = json!({ "type": "integer", "minimum": 0, "description": "Nomor tugas, index dari list_assignments" });
     let line = text("Baris tugas, line dari list_assignments yang disalin persis");
     let real_deadline = date("Deadline asli, YYYY-MM-DD");
+    let id = |list: &str| json!({ "type": "integer", "description": format!("Nomor catatan, id dari {list}") });
     let first_step = text("Langkah pertama yang selesai dalam 5 menit");
     vec![
         tool("today", "Fokus hari ini, langkah pertama, dan blok belajar.", true, json!({})),
@@ -47,6 +48,7 @@ pub fn tools() -> Vec<Value> {
         tool("active_session", "Sesi belajar yang sedang berjalan, atau null.", true, json!({})),
         tool("list_categories", "Kategori belajar yang bisa dipakai.", true, json!({})),
         tool("add_category", "Menambah kategori belajar. Hanya kalau pengguna memintanya.", false, json!({ "name": text("Nama kategori, paling panjang 24 huruf") })),
+        tool("delete_category", "Menghapus kategori tambahan yang belum dipakai sesi. Hanya kalau pengguna memintanya.", false, json!({ "name": text("Nama kategori, dari list_categories") })),
         tool("start_session", "Memulai timer sesi belajar sekarang.", false, json!({
             "category": text("Kategori, salah satu dari list_categories"),
         })),
@@ -54,6 +56,13 @@ pub fn tools() -> Vec<Value> {
             "minutes": { "type": "integer", "minimum": 1, "description": "Menit belajar yang diakui pengguna, paling banyak lama timer berjalan" },
         })),
         tool("discard_session", "Membuang sesi yang berjalan tanpa menyimpannya. Tidak bisa dibatalkan.", false, json!({})),
+        tool("list_sessions", "Sesi belajar yang sudah disimpan, terbaru di atas.", true, json!({ "since": date("Tanggal paling awal, YYYY-MM-DD") })),
+        tool("update_session", "Mengoreksi kategori dan menit satu sesi yang sudah disimpan. Panggil list_sessions dulu; kirim ulang juga isi yang tidak berubah.", false, json!({
+            "id": id("list_sessions"),
+            "category": text("Kategori, salah satu dari list_categories"),
+            "minutes": { "type": "integer", "minimum": 1, "description": "Menit belajar yang diakui pengguna, paling banyak lama timer berjalan" },
+        })),
+        tool("delete_session", "Menghapus satu sesi belajar yang sudah disimpan. Hanya kalau pengguna memintanya.", false, json!({ "id": id("list_sessions") })),
         tool("todays_minutes", "Menit belajar hari ini per kategori, dari sesi yang sudah disimpan.", true, json!({})),
         tool("week_plan", "Jadwal Senin sampai Minggu pekan ini dan menit belajar yang sudah disimpan per hari.", true, json!({})),
         tool("hours_progress", "Menit belajar dan target per kategori, sampai 8 minggu terakhir.", true, json!({})),
@@ -75,6 +84,15 @@ pub fn tools() -> Vec<Value> {
                 },
             } },
         })),
+        tool("update_score", "Mengoreksi satu skor. Panggil list_scores dulu; kirim ulang juga isi yang tidak berubah.", false, json!({
+            "id": id("list_scores"),
+            "date": date("Tanggal tes, YYYY-MM-DD"),
+            "kind": { "type": "string", "enum": crate::records::SCORE_KINDS, "description": "Jenis" },
+            "topic": text("Topik"),
+            "correct": { "type": "integer", "minimum": 0, "description": "Jawaban benar" },
+            "total": { "type": "integer", "minimum": 1, "description": "Jumlah soal" },
+        })),
+        tool("delete_score", "Menghapus satu skor. Hanya kalau pengguna memintanya.", false, json!({ "id": id("list_scores") })),
         tool("list_presentations", "Latihan presentasi, terbaru di atas, dan fokus latihan minggu ini.", true, json!({})),
         tool("add_presentation", "Mencatat satu latihan presentasi hari ini.", false, json!({
             "topic": text("Materi yang dijelaskan"),
@@ -83,6 +101,15 @@ pub fn tools() -> Vec<Value> {
             "seconds": { "type": "integer", "minimum": 1, "description": "Lama bicara sebenarnya dalam detik, dari pengguna" },
             "fix": text("Satu hal yang diperbaiki di latihan berikutnya"),
         })),
+        tool("update_presentation", "Mengoreksi satu latihan presentasi. Tanggalnya tetap. Panggil list_presentations dulu; kirim ulang juga isi yang tidak berubah.", false, json!({
+            "id": id("list_presentations"),
+            "topic": text("Materi yang dijelaskan"),
+            "focus": { "type": "string", "enum": crate::presentations::FOCUSES, "description": "Fokus latihan" },
+            "target_minutes": { "type": "integer", "enum": crate::presentations::TARGET_MINUTES, "description": "Target menit" },
+            "seconds": { "type": "integer", "minimum": 1, "description": "Lama bicara sebenarnya dalam detik, dari pengguna" },
+            "fix": text("Satu hal yang diperbaiki di latihan berikutnya"),
+        })),
+        tool("delete_presentation", "Menghapus satu latihan presentasi. Hanya kalau pengguna memintanya.", false, json!({ "id": id("list_presentations") })),
         tool("list_labs", "Mata kuliah praktikum dan hari labnya. day null = belum diatur.", true, json!({})),
         tool("set_lab_day", "Mengatur hari lab satu praktikum, atau null untuk menghapusnya.", false, json!({
             "folder": text("Folder praktikum, folder dari list_labs"),
@@ -93,6 +120,11 @@ pub fn tools() -> Vec<Value> {
             "folder": text("Folder praktikum, folder dari due_labs"),
             "date": date("Tanggal lab, date dari due_labs"),
             "processed": { "type": "boolean", "description": "Data sudah diolah (tidak = hari itu tidak ada lab), true atau false" },
+        })),
+        tool("marked_labs", "Praktikum yang sudah ditandai, dari hari ini sampai 6 hari lalu. processed false = hari itu tidak ada lab.", true, json!({})),
+        tool("unmark_lab", "Membatalkan tanda praktikum, sehingga datanya kembali menunggu diolah. Panggil marked_labs dulu.", false, json!({
+            "folder": text("Folder praktikum, folder dari marked_labs"),
+            "date": date("Tanggal lab, date dari marked_labs"),
         })),
         tool("english_days", "Tanggal latihan bahasa Inggris di Duolingo dan Stimuler, 4 minggu terakhir.", true, json!({})),
         tool("mark_english", "Menandai pengguna sudah atau belum latihan di satu aplikasi bahasa Inggris. Hanya hari di minggu ini, sampai hari ini.", false, json!({
@@ -108,6 +140,15 @@ pub fn tools() -> Vec<Value> {
             "reps": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Repetisi per set" },
             "sets": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Jumlah set yang sama" },
         })),
+        tool("list_gym_sets", "Semua set satu gerakan, hari terbaru di atas.", true, json!({ "exercise": text("Nama gerakan, dari list_gym") })),
+        tool("update_gym_set", "Mengoreksi satu set gym. Panggil list_gym_sets dulu; kirim ulang juga isi yang tidak berubah.", false, json!({
+            "id": id("list_gym_sets"),
+            "date": date("Tanggal latihan, YYYY-MM-DD, paling lambat hari ini"),
+            "exercise": text("Nama gerakan. Pakai nama dari list_gym kalau sudah ada"),
+            "weight_kg": { "type": "number", "minimum": 0, "maximum": 1000, "description": "Beban dalam kg, 0 = tanpa beban tambahan" },
+            "reps": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Repetisi" },
+        })),
+        tool("delete_gym_set", "Menghapus satu set gym. Hanya kalau pengguna memintanya.", false, json!({ "id": id("list_gym_sets") })),
         tool("list_gym_programs", "Program gym dan target tiap gerakan. next = beban berikutnya, reached = target tercapai di latihan terakhir, null = belum pernah dilatih.", true, json!({})),
         tool("save_gym_program", "Membuat program gym, atau mengganti seluruh isi program yang ada. Target harus dari pengguna. Panggil list_gym_programs dulu; kirim ulang juga gerakan yang tidak berubah.", false, json!({
             "old_name": { "type": ["string", "null"], "description": "Nama program yang diganti, atau null untuk program baru" },
@@ -135,6 +176,7 @@ pub fn tools() -> Vec<Value> {
             "date": date("Tanggal timbang, YYYY-MM-DD, paling lambat hari ini"),
             "weight": { "type": "number", "minimum": 20, "maximum": 400, "description": "Berat badan dalam kg" },
         })),
+        tool("delete_body_weight", "Menghapus catatan berat badan di satu tanggal. Hanya kalau pengguna memintanya.", false, json!({ "date": date("Tanggal timbang, date dari list_body_weights") })),
         tool("todays_review", "Isi evaluasi bertanggal hari ini, atau null.", true, json!({})),
         tool("save_review", "Menyimpan evaluasi mingguan untuk hari ini. Hanya bisa sekali. \
               Yang tidak dijawab pengguna diisi null atau teks kosong.", false, json!({
@@ -180,9 +222,13 @@ fn call(name: &str, a: &Value) -> AppResult<String> {
         "active_session" => show(c::active_session()),
         "list_categories" => show(c::list_categories()),
         "add_category" => saved(c::add_category(arg(a, "name")?)),
+        "delete_category" => saved(c::delete_category(arg(a, "name")?)),
         "start_session" => show(c::start_session(arg(a, "category")?)),
         "save_session" => saved(c::save_session(chrono::Local::now(), arg(a, "minutes")?)),
         "discard_session" => saved(c::discard_session()),
+        "list_sessions" => show(c::list_sessions(Some(arg(a, "since")?))),
+        "update_session" => saved(c::update_session(arg(a, "id")?, arg(a, "category")?, arg(a, "minutes")?)),
+        "delete_session" => saved(c::delete_session(arg(a, "id")?)),
         "todays_minutes" => show(c::todays_minutes()),
         "week_plan" => show(c::week_plan()),
         "hours_progress" => show(c::hours_progress()),
@@ -192,16 +238,25 @@ fn call(name: &str, a: &Value) -> AppResult<String> {
         "list_scores" => show(c::list_scores()),
         "diagnostic_topics" => show(c::diagnostic_topics()),
         "add_scores" => saved(c::add_scores(arg(a, "scores")?)),
+        "update_score" => saved(c::update_score(arg(a, "id")?, parse(a)?)),
+        "delete_score" => saved(c::delete_score(arg(a, "id")?)),
         "list_presentations" => show(c::list_presentations()),
         "add_presentation" => saved(c::add_presentation(parse(a)?)),
+        "update_presentation" => saved(c::update_presentation(arg(a, "id")?, parse(a)?)),
+        "delete_presentation" => saved(c::delete_presentation(arg(a, "id")?)),
         "list_labs" => show(c::list_labs()),
         "set_lab_day" => saved(c::set_lab_day(arg(a, "folder")?, arg(a, "day")?)),
         "due_labs" => show(c::due_labs()),
         "mark_lab" => saved(c::mark_lab(arg(a, "folder")?, arg(a, "date")?, arg(a, "processed")?)),
+        "marked_labs" => show(c::marked_labs()),
+        "unmark_lab" => saved(c::unmark_lab(arg(a, "folder")?, arg(a, "date")?)),
         "english_days" => show(c::english_days()),
         "mark_english" => saved(c::mark_english(arg(a, "app")?, arg(a, "date")?, arg(a, "done")?)),
         "list_gym" => show(c::list_gym()),
         "add_gym_sets" => saved(c::add_gym_sets(parse(a)?)),
+        "list_gym_sets" => show(c::list_gym_sets(Some(arg(a, "exercise")?))),
+        "update_gym_set" => saved(c::update_gym_set(arg(a, "id")?, parse(a)?)),
+        "delete_gym_set" => saved(c::delete_gym_set(arg(a, "id")?)),
         "list_gym_programs" => show(c::list_gym_programs()),
         "save_gym_program" => saved(c::save_gym_program(parse(a)?)),
         "delete_gym_program" => saved(c::delete_gym_program(arg(a, "name")?)),
@@ -210,6 +265,7 @@ fn call(name: &str, a: &Value) -> AppResult<String> {
         "set_gym_target" => saved(c::set_gym_target(arg(a, "days")?)),
         "list_body_weights" => show(c::list_body_weights()),
         "add_body_weight" => saved(c::add_body_weight(arg(a, "date")?, arg(a, "weight")?)),
+        "delete_body_weight" => saved(c::delete_body_weight(arg(a, "date")?)),
         "todays_review" => show(c::todays_review()),
         "save_review" => saved(c::save_review(parse(a)?)),
         _ => Err(format!("Tool \"{name}\" tidak dikenal.")),
