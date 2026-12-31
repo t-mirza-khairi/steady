@@ -266,6 +266,9 @@ List items have a 40px circle with an icon, a name with a `muted` line below, an
 ### Day Toggles
 Seven round buttons of up to 30px, Monday to Sunday, below an app's name in Bahasa Inggris. The app's own logo (`src/logos/`) replaces the circle mark. A used day is leaf with a check, today has a 2px accent outline, and later days are disabled.
 
+### Assistant
+The owner's messages are `mint` bubbles on the right; answers are plain text on the page. A change that needs approval is a `tint` panel with the action as a question, its values, "Izinkan" and "Tolak". The message field stays at the bottom.
+
 ### Inputs / Fields
 `bg` fill, 1px `field-border`, 10px corners, 13px label above. Add and edit forms sit in a `tint` panel.
 

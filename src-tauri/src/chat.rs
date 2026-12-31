@@ -71,7 +71,7 @@ fn ask_event(id: &str, tool: &str, input: &Value) -> Event {
     let title = tool["description"].as_str().and_then(|d| d.split('.').next()).unwrap_or(name);
     let fields = input.as_object().into_iter().flatten().map(|(key, value)| {
         let description = tool["inputSchema"]["properties"][key]["description"].as_str();
-        let label = description.and_then(|d| d.split(',').next()).unwrap_or(key);
+        let label = description.and_then(|d| d.split([',', '.']).next()).unwrap_or(key);
         let shown = match value {
             Value::String(s) => s.clone(),
             Value::Bool(b) => if *b { "ya" } else { "tidak" }.into(),

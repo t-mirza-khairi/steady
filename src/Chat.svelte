@@ -11,16 +11,14 @@
   let items = $state<Item[]>([]);
   let draft = $state("");
   let busy = $state(false);
-  let page: HTMLElement;
+  let end: HTMLElement;
 
   const waiting = $derived(items.some((i) => i.type === "ask" && i.allowed === undefined));
 
   async function add(item: Item) {
     items.push(item);
     await tick();
-    const main = page.closest("main")!;
-    // Hidden while another page is open; then the scroll position belongs to that page.
-    if (page.offsetParent) main.scrollTop = main.scrollHeight;
+    end.scrollIntoView();
   }
 
   function fail(error: unknown) {
@@ -61,7 +59,7 @@
   }
 </script>
 
-<div class="stack" bind:this={page}>
+<div class="page">
   <header class="row between">
     <h1>Asisten</h1>
     {#if items.length}<button onclick={reset}>Percakapan baru</button>{/if}
@@ -70,7 +68,7 @@
   <div class="stack" role="log" aria-label="Percakapan">
     {#each items as item, i (i)}
       {#if item.type === "ask"}
-        <section class="card ask">
+        <section class="panel-form ask">
           <h2>{item.title}?</h2>
           <dl>
             {#each item.fields as [label, value]}<dt>{label}</dt><dd>{value}</dd>{/each}
@@ -95,22 +93,24 @@
     {#if busy && !waiting}<p class="muted" role="status">Sedang menjawab...</p>{/if}
   </div>
 
-  <form class="card" onsubmit={send}>
+  <form onsubmit={send}>
     <textarea
       rows="2" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft}
       onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && send(e)}
     ></textarea>
     <button class="primary" disabled={busy || !draft.trim()}>Kirim</button>
   </form>
+  <div bind:this={end}></div>
 </div>
 
 <style>
+  .page { gap: 20px; }
   .message { max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .user { justify-self: end; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); }
+  .user { justify-self: end; padding: 10px 16px; border-radius: 16px; background: var(--mint); color: var(--ink); }
   .ask { display: grid; gap: 14px; }
   dl { display: grid; grid-template-columns: minmax(120px, auto) 1fr; gap: 4px 14px; margin: 0; }
   dt { color: var(--muted); }
   dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  form { position: sticky; bottom: -24px; display: flex; gap: 10px; align-items: end; padding: 14px; }
+  form { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: end; padding: 12px 0 20px; background: var(--bg); }
   textarea { resize: none; }
 </style>

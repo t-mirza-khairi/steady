@@ -98,7 +98,7 @@ pub fn tools() -> Vec<Value> {
         tool("mark_english", "Menandai pengguna sudah atau belum latihan di satu aplikasi bahasa Inggris. Hanya hari di minggu ini, sampai hari ini.", false, json!({
             "app": { "type": "string", "enum": crate::english::APPS },
             "date": date("Tanggal latihan, YYYY-MM-DD"),
-            "done": { "type": "boolean" },
+            "done": { "type": "boolean", "description": "Sudah latihan" },
         })),
         tool("list_gym", "Gerakan gym, terbaru di atas: semua set di latihan terakhir, set terberat, dan set terberat tiap hari latihan (history).", true, json!({})),
         tool("add_gym_sets", "Mencatat set gym yang beban dan repetisinya sama. Panggil sekali per kombinasi, misalnya dua kali untuk 40 kg 2x8 lalu 1x6.", false, json!({
