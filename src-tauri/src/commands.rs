@@ -381,7 +381,7 @@ pub fn run() {
             list_presentations, add_presentation, list_labs, set_lab_day, due_labs, mark_lab, list_categories, add_category,
             english_days, mark_english, list_gym, add_gym_sets, list_gym_programs, save_gym_program, delete_gym_program,
             gym_week, set_gym_target, list_body_weights, add_body_weight,
-            chat::chat_send, chat::chat_answer, chat::chat_reset
+            chat::chat_send, chat::chat_answer, chat::chat_stop, chat::chat_reset
         ])
         .run(tauri::generate_context!())
         .expect("aplikasi gagal dibuka");

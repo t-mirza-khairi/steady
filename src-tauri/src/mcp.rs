@@ -27,8 +27,8 @@ pub fn tools() -> Vec<Value> {
     let date = |d: &str| json!({ "type": "string", "format": "date", "description": d });
     let count = |d: &str| json!({ "type": ["integer", "null"], "minimum": 0, "description": d });
     let yes_no = |d: &str| json!({ "type": ["boolean", "null"], "description": d });
-    let index = json!({ "type": "integer", "minimum": 0, "description": "index dari list_assignments" });
-    let line = text("line dari list_assignments, disalin persis");
+    let index = json!({ "type": "integer", "minimum": 0, "description": "Nomor tugas, index dari list_assignments" });
+    let line = text("Baris tugas, line dari list_assignments yang disalin persis");
     let real_deadline = date("Deadline asli, YYYY-MM-DD");
     let first_step = text("Langkah pertama yang selesai dalam 5 menit");
     vec![
@@ -46,7 +46,7 @@ pub fn tools() -> Vec<Value> {
         })),
         tool("active_session", "Sesi belajar yang sedang berjalan, atau null.", true, json!({})),
         tool("list_categories", "Kategori belajar yang bisa dipakai.", true, json!({})),
-        tool("add_category", "Menambah kategori belajar, hanya kalau pengguna memintanya.", false, json!({ "name": text("Nama kategori, paling panjang 24 huruf") })),
+        tool("add_category", "Menambah kategori belajar. Hanya kalau pengguna memintanya.", false, json!({ "name": text("Nama kategori, paling panjang 24 huruf") })),
         tool("start_session", "Memulai timer sesi belajar sekarang.", false, json!({
             "category": text("Kategori, salah satu dari list_categories"),
         })),
@@ -63,7 +63,7 @@ pub fn tools() -> Vec<Value> {
         tool("list_scores", "Semua skor tes diagnostik dan kuis.", true, json!({})),
         tool("diagnostic_topics", "Topik tes diagnostik dan jumlah soalnya.", true, json!({})),
         tool("add_scores", "Menambah skor tes diagnostik atau kuis.", false, json!({
-            "scores": { "type": "array", "minItems": 1, "items": {
+            "scores": { "type": "array", "description": "Skor", "minItems": 1, "items": {
                 "type": "object",
                 "required": ["date", "kind", "topic", "correct", "total"],
                 "properties": {
@@ -78,25 +78,25 @@ pub fn tools() -> Vec<Value> {
         tool("list_presentations", "Latihan presentasi, terbaru di atas, dan fokus latihan minggu ini.", true, json!({})),
         tool("add_presentation", "Mencatat satu latihan presentasi hari ini.", false, json!({
             "topic": text("Materi yang dijelaskan"),
-            "focus": { "type": "string", "enum": crate::presentations::FOCUSES },
-            "target_minutes": { "type": "integer", "enum": crate::presentations::TARGET_MINUTES },
+            "focus": { "type": "string", "enum": crate::presentations::FOCUSES, "description": "Fokus latihan" },
+            "target_minutes": { "type": "integer", "enum": crate::presentations::TARGET_MINUTES, "description": "Target menit" },
             "seconds": { "type": "integer", "minimum": 1, "description": "Lama bicara sebenarnya dalam detik, dari pengguna" },
             "fix": text("Satu hal yang diperbaiki di latihan berikutnya"),
         })),
         tool("list_labs", "Mata kuliah praktikum dan hari labnya. day null = belum diatur.", true, json!({})),
         tool("set_lab_day", "Mengatur hari lab satu praktikum, atau null untuk menghapusnya.", false, json!({
-            "folder": text("folder dari list_labs"),
-            "day": { "type": ["string", "null"], "description": "Senin sampai Minggu, atau null" },
+            "folder": text("Folder praktikum, folder dari list_labs"),
+            "day": { "type": ["string", "null"], "description": "Hari lab, Senin sampai Minggu, atau null" },
         })),
         tool("due_labs", "Praktikum yang datanya belum diolah, dari hari ini sampai 6 hari lalu.", true, json!({})),
         tool("mark_lab", "Menandai data praktikum sudah diolah, atau hari itu tidak ada lab. Panggil due_labs dulu.", false, json!({
-            "folder": text("folder dari due_labs"),
-            "date": date("date dari due_labs"),
-            "processed": { "type": "boolean", "description": "true = data sudah diolah, false = tidak ada lab" },
+            "folder": text("Folder praktikum, folder dari due_labs"),
+            "date": date("Tanggal lab, date dari due_labs"),
+            "processed": { "type": "boolean", "description": "Data sudah diolah (tidak = hari itu tidak ada lab), true atau false" },
         })),
         tool("english_days", "Tanggal latihan bahasa Inggris di Duolingo dan Stimuler, 4 minggu terakhir.", true, json!({})),
         tool("mark_english", "Menandai pengguna sudah atau belum latihan di satu aplikasi bahasa Inggris. Hanya hari di minggu ini, sampai hari ini.", false, json!({
-            "app": { "type": "string", "enum": crate::english::APPS },
+            "app": { "type": "string", "enum": crate::english::APPS, "description": "Aplikasi" },
             "date": date("Tanggal latihan, YYYY-MM-DD"),
             "done": { "type": "boolean", "description": "Sudah latihan" },
         })),
@@ -112,7 +112,7 @@ pub fn tools() -> Vec<Value> {
         tool("save_gym_program", "Membuat program gym, atau mengganti seluruh isi program yang ada. Target harus dari pengguna. Panggil list_gym_programs dulu; kirim ulang juga gerakan yang tidak berubah.", false, json!({
             "old_name": { "type": ["string", "null"], "description": "Nama program yang diganti, atau null untuk program baru" },
             "name": text("Nama program, misalnya Push"),
-            "exercises": { "type": "array", "minItems": 1, "items": {
+            "exercises": { "type": "array", "description": "Gerakan", "minItems": 1, "items": {
                 "type": "object",
                 "required": ["exercise", "sets", "reps", "step_kg"],
                 "properties": {
@@ -123,13 +123,13 @@ pub fn tools() -> Vec<Value> {
                 },
             } },
         })),
-        tool("delete_gym_program", "Menghapus program gym, hanya kalau pengguna memintanya. Catatan set tidak ikut terhapus.", false, json!({ "name": text("Nama dari list_gym_programs") })),
+        tool("delete_gym_program", "Menghapus program gym. Hanya kalau pengguna memintanya. Catatan set tidak ikut terhapus.", false, json!({ "name": text("Nama program, name dari list_gym_programs") })),
         tool("rename_exercise", "Mengganti nama gerakan gym di semua catatan set dan semua program. Kalau nama baru sudah dipakai, riwayat keduanya digabung dan tidak bisa dipisah lagi. Hanya kalau pengguna memintanya.", false, json!({
             "old_name": text("Nama lama, dari list_gym atau list_gym_programs"),
             "new_name": text("Nama baru. Untuk menggabungkan, pakai nama gerakan yang sudah ada"),
         })),
         tool("gym_week", "Tanggal latihan gym minggu ini dan target hari per minggu.", true, json!({})),
-        tool("set_gym_target", "Mengatur target hari latihan gym per minggu.", false, json!({ "days": { "type": "integer", "minimum": 1, "maximum": 7 } })),
+        tool("set_gym_target", "Mengatur target hari latihan gym per minggu.", false, json!({ "days": { "type": "integer", "minimum": 1, "maximum": 7, "description": "Hari per minggu" } })),
         tool("list_body_weights", "Catatan berat badan, terbaru di atas.", true, json!({})),
         tool("add_body_weight", "Mencatat berat badan. Nilai lama di tanggal yang sama diganti.", false, json!({
             "date": date("Tanggal timbang, YYYY-MM-DD, paling lambat hari ini"),
@@ -149,7 +149,7 @@ pub fn tools() -> Vec<Value> {
             "procrastination": text("Yang paling membuat menunda"),
             "unclear_topics": text("Materi yang belum paham"),
             "next_change": text("Satu perubahan untuk minggu depan"),
-            "minimum": { "type": "boolean", "description": "true = minggu depan memakai versi minimum" },
+            "minimum": { "type": "boolean", "description": "Minggu depan memakai versi minimum" },
         })),
     ]
 }
