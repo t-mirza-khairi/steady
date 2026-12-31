@@ -4,7 +4,7 @@ Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap di fold
 
 ## Perintah
 
-- `npm run app`: build aplikasi dan memindahkannya ke folder ini sebagai `Steady.app`
+- `npm run app`: build aplikasi dan memindahkannya ke folder ini sebagai `Steady.app`, termasuk widgetnya. Xcode harus terpasang.
 - `npm test`: tes inti data, memakai salinan di `src-tauri/sample-data/`
 - Mencoba dengan salinan data: `open --env STUDY_DIR=/folder/salinan "Steady.app"`
 
@@ -15,6 +15,12 @@ Cmd+1 sampai Cmd+8 membuka halaman sesuai urutan navigasi, dari Hari ini sampai 
 ## Buka otomatis
 
 `~/Library/LaunchAgents/id.kuliah.pelacakbelajar.plist` membuka Steady di belakang saat masuk ke Mac, supaya notifikasi hariannya jalan. Untuk mematikannya, hapus file itu.
+
+## Widget
+
+Widget "Hari ini" menampilkan fokus, menit belajar, dan timer. Ukuran sedang juga menampilkan langkah pertama dan tugas mendesak. Setelah `npm run app`, buka Steady sekali, klik kanan desktop, pilih "Edit Widgets", lalu cari Steady.
+
+Isinya diperbarui paling lambat sekitar 30 detik setelah data berubah, selama Steady terbuka. Kalau Steady tertutup, isinya tidak berubah, dan setelah tengah malam widget meminta Steady dibuka. Widget selalu membaca `~/Kuliah`, juga saat Steady dijalankan dengan `STUDY_DIR`.
 
 ## Server MCP
 
@@ -58,6 +64,7 @@ Tombol Analisa mengirim suara latihan, beberapa gambar diam (sekitar 12 kalau ta
 | `data/steady.db` | Sesi, timer yang berjalan, kategori tambahan, skor, latihan presentasi, hari lab, latihan bahasa Inggris, gym, berat badan, dan pengingat yang belum muncul |
 | `video/` | Rekaman latihan presentasi, dinamai menurut waktu simpan dan topiknya. Tidak dicadangkan. |
 | `data/last-reminder.txt`, `data/last-start-reminder.txt`, `data/last-timer-reminder.txt` | Pengingat terakhir, supaya tidak muncul dua kali. Tidak dicadangkan. |
+| `data/widget.json` | Ringkasan untuk widget, ditulis ulang oleh Steady. Tidak dicadangkan. |
 | `data/.lock` | Kunci supaya aplikasi dan server MCP tidak menulis `tugas.md` bersamaan. Selalu kosong. |
 | `data/backups/` | `steady.db.YYYYMMDD` dibuat sebelum perubahan pertama tiap hari, 30 terakhir disimpan. `tugas.md` disalin sebelum setiap perubahan dan tidak dihapus otomatis. |
 | `data/csv-lama/` | File CSV dari versi sebelum database. Tidak dibaca lagi. |
