@@ -22,6 +22,8 @@
     flask: "M10 2v7.5L4.7 18.9A2 2 0 0 0 6.5 22h11a2 2 0 0 0 1.8-3.1L14 9.5V2M8.5 2h7M7 16h10",
     dumbbell: "M6.5 6v12M17.5 6v12M3 9v6M21 9v6M6.5 12h11",
     play: "M6 4v16l14-8z",
+    stop: "M7 7h10v10H7z",
+    up: "M12 19V5M5 12l7-7 7 7",
   };
   export type IconName = keyof typeof PATHS;
 </script>
@@ -30,7 +32,7 @@
   let { name, size = 18 }: { name: IconName; size?: number } = $props();
 </script>
 
-<svg width={size} height={size} viewBox="0 0 24 24" fill={name === "play" ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={PATHS[name]} /></svg>
+<svg width={size} height={size} viewBox="0 0 24 24" fill={name === "play" || name === "stop" ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={PATHS[name]} /></svg>
 
 <style>
   svg { flex: none; }

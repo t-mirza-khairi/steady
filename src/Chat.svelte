@@ -252,25 +252,27 @@
       <p class="small muted" role="status">{stopping ? "Menghentikan..." : waiting ? "Menunggu izinmu." : reading ? "Membaca file..." : busy ? "Sedang menjawab..." : ""}</p>
       {#if waiting && !stopping}<button type="button" class="quiet small" onclick={showAsk}>Lihat permintaan</button>{/if}
     </div>
-    {#each fileErrors as e}<p class="alert wide" role="alert">{e}</p>{/each}
+    {#each fileErrors as e}<p class="alert" role="alert">{e}</p>{/each}
     {#if files.length}
-      <ul class="files wide" aria-label="File yang akan dikirim">
+      <ul class="files" aria-label="File yang akan dikirim">
         {#each files as f (f)}
           <li><Icon name="file" size={16} />{f.name}<button type="button" class="quiet small" aria-label={`Hapus lampiran: ${f.name}`} onclick={() => detach(f)}>Hapus</button></li>
         {/each}
       </ul>
     {/if}
     <input type="file" multiple hidden bind:this={picker} onchange={attach} />
-    <button type="button" class="attach" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={reading} onclick={() => picker.click()}><Icon name="plus" /></button>
-    <textarea
-      rows="2" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
-      onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && send(e)}
-    ></textarea>
-    {#if busy}
-      <button type="button" disabled={stopping} onclick={stop}>Berhenti</button>
-    {:else}
-      <button class="primary" disabled={reading || (!draft.trim() && !files.length)}>Kirim</button>
-    {/if}
+    <div class="box">
+      <button type="button" class="quiet" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={reading} onclick={() => picker.click()}><Icon name="plus" size={20} /></button>
+      <textarea
+        rows="1" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
+        onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && send(e)}
+      ></textarea>
+      {#if busy}
+        <button type="button" class="primary" aria-label="Berhenti" title="Berhenti" disabled={stopping} onclick={stop}><Icon name="stop" /></button>
+      {:else}
+        <button class="primary" aria-label="Kirim" title="Kirim" disabled={reading || (!draft.trim() && !files.length)}><Icon name="up" /></button>
+      {/if}
+    </div>
   </form>
 </div>
 
@@ -304,12 +306,14 @@
   dd ul { gap: 4px; padding-left: 18px; }
   .restart { display: flex; align-items: center; gap: 14px; }
   .restart::before, .restart::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
-  form { position: sticky; bottom: -40px; display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: end; padding: 8px 0 20px; background: var(--bg); }
-  .status, .wide { grid-column: 1 / -1; }
+  form { position: sticky; bottom: -40px; display: grid; gap: 6px; padding: 8px 0 20px; background: var(--bg); }
   .status { min-height: 28px; }
-  .attach { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; }
+  .box { display: flex; align-items: end; gap: 4px; padding: 7px; border: 1px solid var(--field-border); border-radius: 26px; }
+  .box:has(textarea:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .box button { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; }
   .status button { padding: 3px 12px; }
-  textarea { resize: none; }
+  /* Grows with the text, then scrolls. */
+  textarea { flex: 1; min-width: 0; max-height: 180px; padding: 7px 6px; border: 0; outline: none; background: none; resize: none; field-sizing: content; }
   textarea::placeholder { color: var(--muted); opacity: 1; }
   form .primary:disabled { opacity: 1; background: var(--track); color: var(--muted); }
   @media (max-width: 940px) {
