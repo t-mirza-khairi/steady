@@ -1,6 +1,9 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { presentations, formatClock, formatDate, runCommand, clock, today } from "./data.svelte";
+  import { invoke } from "@tauri-apps/api/core";
+  import { base64 } from "./attachment";
+  import { presentations, formatClock, formatDate, runCommand, savePracticeVideo, clock, today } from "./data.svelte";
+  import { record, type Recording } from "./recorder";
   import Icon from "./Icon.svelte";
   import Records from "./Records.svelte";
 
@@ -17,6 +20,14 @@
   let busy = $state(false);
   let error = $state("");
   let stage = $state<HTMLElement>();
+  let withVideo = $state(true);
+  let recorder = $state.raw<Awaited<ReturnType<typeof record>>>();
+  let recording = $state.raw<Recording & { url: string }>();
+  /** Saving again after an error must not store the video twice. */
+  let videoSaved = false;
+  let analyzing = $state(false);
+  let feedback = $state("");
+  let feedbackError = $state("");
 
   const p = $derived(presentations.value);
   const last = $derived(p?.practices[0]);
@@ -32,22 +43,81 @@
     await tick();
     stage?.querySelector<HTMLElement>(selector)?.focus();
   };
-  function start(e: SubmitEvent) {
+  const cameraError = (e: unknown) => {
+    const name = e instanceof DOMException ? e.name : "";
+    if (name === "NotAllowedError") return "Steady belum boleh memakai kamera dan mikrofon. Izinkan di System Settings, Privacy & Security, atau matikan \"Rekam video\".";
+    if (name === "NotFoundError") return "Kamera atau mikrofon tidak ditemukan. Sambungkan dulu, atau matikan \"Rekam video\".";
+    return `Rekaman tidak bisa dimulai: ${e}`;
+  };
+  async function start(e: SubmitEvent) {
     e.preventDefault();
+    error = "";
+    if (withVideo) {
+      busy = true;
+      try {
+        recorder = await record(target, lost);
+      } catch (e) {
+        error = cameraError(e);
+      }
+      busy = false;
+      if (error) return;
+    }
     clock.now = startedAt = Date.now();
     focusNext("button");
   }
-  function stop() {
+  function lost() {
+    if (!recorder || seconds) return;
+    stop();
+    error = "Kamera atau mikrofon terputus, jadi latihan dihentikan di sini.";
+  }
+  async function stop() {
     seconds = Math.max(1, Math.round((Date.now() - startedAt!) / 1000));
     focusNext("input");
+    if (!recorder) return;
+    busy = true;
+    try {
+      const result = await recorder.stop();
+      recording = { ...result, url: URL.createObjectURL(result.video) };
+    } catch (e) {
+      error = `Rekaman gagal, tapi latihannya masih bisa disimpan: ${e}`;
+    }
+    recorder = undefined;
+    busy = false;
+  }
+  async function analyze() {
+    const current = recording!;
+    analyzing = true;
+    feedback = feedbackError = "";
+    try {
+      const audio = await base64(current.audio);
+      const result = await invoke<{ text: string; fix: string }>("analyze_practice", {
+        recording: { topic, focus, target_minutes: target, seconds, audio, frames: current.frames },
+      });
+      // The practice may have been saved or thrown away meanwhile.
+      if (recording !== current) return;
+      feedback = result.text;
+      if (!fix.trim()) fix = result.fix;
+      else if (result.fix) feedback += `\n\nSaran perbaikan: ${result.fix}`;
+    } catch (e) {
+      if (recording === current) feedbackError = String(e);
+    }
+    if (recording === current) analyzing = false;
   }
   function reset() {
-    startedAt = seconds = undefined;
-    fix = error = "";
+    if (recording) URL.revokeObjectURL(recording.url);
+    recording = startedAt = seconds = undefined;
+    fix = error = feedback = feedbackError = "";
+    videoSaved = analyzing = false;
   }
   async function save(e: SubmitEvent) {
     e.preventDefault();
     busy = true;
+    error = recording && !videoSaved ? await savePracticeVideo(topic, recording.video) : "";
+    if (error) {
+      busy = false;
+      return;
+    }
+    videoSaved = !!recording;
     error = await runCommand("add_presentation", { form: { topic, focus, target_minutes: target, seconds, fix } });
     busy = false;
     if (error) return;
@@ -85,8 +155,10 @@
             {/each}
           </div>
         </fieldset>
+        <div class="row"><label class="choice"><input type="checkbox" bind:checked={withVideo} />Rekam video</label></div>
         {#if last}<p>Perbaiki kali ini: <strong>{last.fix}</strong></p>{/if}
-        <div class="row"><button class="primary">Mulai latihan</button></div>
+        {#if error}<p class="alert" role="alert">{error}</p>{/if}
+        <div class="row"><button class="primary" disabled={busy}>Mulai latihan</button></div>
       </form>
     {:else}
       <section class="panel-form stack stage" bind:this={stage}>
@@ -102,6 +174,20 @@
         </div>
         <div class="track"><div style:width="{Math.min(100, (elapsed / target / 60) * 100)}%"></div></div>
         {#if seconds}
+          {#if recording}
+            <!-- svelte-ignore a11y_media_has_caption -->
+            <video src={recording.url} controls playsinline aria-label="Rekaman latihan"></video>
+            <div class="stack review">
+              <div class="row">
+                <button type="button" disabled={analyzing || busy} onclick={analyze}>{feedback ? "Analisa lagi" : "Analisa"}</button>
+                <p class="small muted" role="status">
+                  {analyzing ? "Menganalisis rekaman. Kalau latihan disimpan sekarang, masukannya tidak muncul." : `Suara, ${recording.frames.length} gambar diam, dan keterangan latihan dikirim ke Google lewat Antigravity. Videonya tidak.`}
+                </p>
+              </div>
+              {#if feedbackError}<p class="alert" role="alert">{feedbackError}</p>{/if}
+              {#if feedback}<p class="feedback" role="status">{feedback}</p>{/if}
+            </div>
+          {/if}
           <form class="stack" onsubmit={save}>
             <label class="field"><span>Satu hal yang diperbaiki di latihan berikutnya</span><input required pattern=".*\S.*" title="Tulis satu hal dulu" bind:value={fix} /></label>
             {#if error}<p class="alert" role="alert">{error}</p>{/if}
@@ -111,6 +197,7 @@
             </div>
           </form>
         {:else}
+          {#if recorder}<video class="mirror" muted autoplay playsinline aria-label="Kamera" {@attach (v) => { v.srcObject = recorder!.stream; }}></video>{/if}
           <ol class="outline small">{#each OUTLINE as o (o)}<li>{o}</li>{/each}</ol>
           {#if last}<p>Perbaiki kali ini: <strong>{last.fix}</strong></p>{/if}
           <button class="primary" onclick={stop}>Selesai bicara</button>
@@ -164,7 +251,13 @@
   .stage { gap: 22px; justify-items: center; padding: 32px 24px; text-align: center; }
   .stage > div, .stage form { width: 100%; }
   .stage .track { max-width: 420px; }
-  .stage form { max-width: 520px; text-align: left; }
+  .stage form, .review { max-width: 520px; text-align: left; }
+  .stage > .review { width: 100%; }
+  .review .row { flex-wrap: nowrap; }
+  .review button { flex: none; }
+  .feedback { white-space: pre-line; overflow-wrap: anywhere; }
+  video { width: 100%; max-width: 520px; border-radius: 10px; background: var(--track); }
+  .mirror { max-width: 240px; transform: scaleX(-1); }
   .stage h2 { overflow-wrap: anywhere; }
   .clock { font-size: 64px; font-weight: 500; line-height: 1.1; }
   .outline { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 26px; margin: 0; padding: 0 0 0 18px; }

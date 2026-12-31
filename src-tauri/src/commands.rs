@@ -282,6 +282,20 @@ pub fn add_presentation(form: presentations::PracticeForm) -> AppResult<()> {
     presentations::add(&root(), form, local_today())
 }
 
+/// The body is the video itself; its topic comes as JSON in the "topic" header.
+#[tauri::command(async)]
+pub fn save_practice_video(request: tauri::ipc::Request<'_>) -> AppResult<()> {
+    let tauri::ipc::InvokeBody::Raw(content) = request.body() else { return Err("Isi video tidak terkirim.".into()) };
+    let header = request.headers().get("topic").ok_or("Topik video tidak terkirim.")?;
+    let topic: String = serde_json::from_slice(header.as_bytes()).map_err(|e| format!("Topik video tidak terbaca: {e}"))?;
+    presentations::save_video(&root(), &topic, content, Local::now().naive_local())
+}
+
+#[tauri::command(async)]
+pub fn analyze_practice(recording: presentations::RecordedPractice) -> AppResult<presentations::Feedback> {
+    presentations::analyze(recording)
+}
+
 #[tauri::command]
 pub fn update_presentation(id: i64, form: presentations::PracticeForm) -> AppResult<()> {
     presentations::update(&root(), id, form)
@@ -496,7 +510,7 @@ pub fn run() {
             today, list_assignments, add_assignment, update_assignment, mark_assignment, active_session, start_session, save_session,
             discard_session, todays_minutes, week_plan, hours_progress, on_time_progress, output_progress, list_scores, diagnostic_topics, add_scores,
             todays_review, save_review, list_materials, open_material, add_material,
-            list_presentations, add_presentation, list_labs, set_lab_day, due_labs, mark_lab, list_categories, add_category,
+            list_presentations, add_presentation, save_practice_video, analyze_practice, list_labs, set_lab_day, due_labs, mark_lab, list_categories, add_category,
             english_days, mark_english, list_gym, add_gym_sets, list_gym_programs, save_gym_program, delete_gym_program,
             gym_week, set_gym_target, list_body_weights, add_body_weight,
             list_sessions, update_session, delete_session, delete_category, update_score, delete_score, update_presentation, delete_presentation,

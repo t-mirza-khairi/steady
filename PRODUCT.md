@@ -31,7 +31,7 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 - **Hari ini:** today's focus, a 5-minute first step, the session timer, today's plan, urgent assignments, labs whose data still has to be processed, and the days Duolingo and Stimuler were used this week.
 - **Tugas:** assignments with their real deadline, personal deadline and first step.
 - **Materi:** files in `semester_4/<course>/`, newest first, opened in their default Mac app. New files are copied in and never overwrite existing ones. Each praktikum's lab day is set here.
-- **Presentasi:** a 3, 5 or 10 minute speaking practice with the week's focus and one thing to fix next time.
+- **Presentasi:** a 3, 5 or 10 minute speaking practice with the week's focus and one thing to fix next time. It can be recorded on video, played back, saved in `video/`, and reviewed by Antigravity, which suggests the thing to fix.
 - **Gym:** sets with weight and reps, the latest and best sets per exercise, programs with a target and the next weight per exercise, training days against a weekly target, and body weight. Line charts show the best set per training day and body weight. Entered on the Mac after training, and never counted as study time.
 - **Progres:** hours against targets, weekly trend, on-time assignments, videos, Rust commits, and diagnostic and quiz scores.
 - **Evaluasi:** the weekly evaluation, which also chooses a normal or minimum week next. Once saved, it can only be changed by editing its file.
@@ -43,7 +43,7 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 ## Capabilities and Constraints
 
 - **Plans stay plain text, records go in one database.** Assignments, reviews and the schedule are Markdown in `~/Kuliah`, editable without the app. Records are in `data/steady.db`, so every one of them must be correctable in the app and over MCP. The database is backed up to `data/backups/` before the first change of each day, and `tugas.md` before every change.
-- **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it. The optional assistant (the Asisten page, or `--chat` in a terminal) is the exception: it runs the owner's own Claude Code, which needs internet and their Claude login, or their own Antigravity CLI and Google login when they pick one of its models or reach Claude's usage limit.
+- **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it. The optional assistant (the Asisten page, or `--chat` in a terminal) is the exception: it runs the owner's own Claude Code, which needs internet and their Claude login, or their own Antigravity CLI and Google login when they pick one of its models or reach Claude's usage limit. "Analisa" on a recorded practice also uses Antigravity: it sends the sound and still frames, never the video, and only after that click.
 - **English code.** Code, comments, file names and folder names are in English. Names that mirror the owner's `~/Kuliah` files, such as `tugas.md` and `minggu/`, stay as they are.
 - **Indonesian interface.** Use the terms in `GLOSSARY.md`, and respect its "Avoid" entries.
 - Built-in categories: Matematika, Laporan, Teori lain, Rust, Video. The owner can add more; those have no targets.

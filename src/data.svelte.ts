@@ -161,13 +161,24 @@ export async function runCommand(command: string, args: InvokeArgs = {}, options
   return error;
 }
 
+/** Headers only take ASCII, so other characters are sent as JSON escapes. */
+const headerJson = (value: unknown) =>
+  JSON.stringify(value).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+/** Saves a practice recording in video/. Returns the error message, or "" on success. */
+export async function savePracticeVideo(topic: string, video: Blob): Promise<string> {
+  try {
+    // shortcut: the whole video is held in memory, write it in parts if practices get much longer than 10 minutes.
+    await invoke("save_practice_video", await video.arrayBuffer(), { headers: { topic: headerJson(topic) } });
+    return "";
+  } catch (e) {
+    return `Video belum tersimpan: ${e}`;
+  }
+}
+
 /** Copies one chosen file into a course folder. Returns the error message, or "" on success. */
 export async function addMaterial(folder: string, file: File): Promise<string> {
-  // Headers only take ASCII, so other characters are sent as JSON escapes.
-  const material = JSON.stringify({ folder, name: file.name }).replace(
-    /[^\x20-\x7e]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+  const material = headerJson({ folder, name: file.name });
   try {
     // shortcut: the whole file is held in memory, switch to copying by path if long videos are added here.
     return await runCommand("add_material", await file.arrayBuffer(), { headers: { material } });

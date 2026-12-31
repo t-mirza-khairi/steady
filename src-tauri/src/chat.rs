@@ -186,29 +186,42 @@ fn start_claude(model: &str, format: &str) -> Result<Started> {
     spawn(&mut claude, CLAUDE, format!("Claude Code atau folder {} tidak ditemukan.", root.display()))
 }
 
-/// Starts the Antigravity CLI over the Agent Client Protocol and opens a session.
 fn start_antigravity(model: &str, format: &str) -> Result<Started> {
     let root = commands::root();
+    let instructions = format!("{PROMPT} {format}\n\n{}", rules(&root)?);
+    open_antigravity("steady", &instructions, Some(&root), model)
+}
+
+/// Starts the Antigravity CLI over the Agent Client Protocol and opens a session.
+/// `root` is the study folder for Steady's tools; without it the agent has no tools at all.
+fn open_antigravity(name: &str, instructions: &str, root: Option<&Path>, model: &str) -> Result<Started> {
     // Its own folder, so the agent file stays out of the user's study folder.
     let folder = std::env::temp_dir().join(format!("steady-antigravity-{}", std::process::id()));
     std::fs::create_dir_all(folder.join(".agents/agents"))?;
     // Without the default components the agent has no shell and cannot read the disk.
     let agent = format!(
-        "---\nname: steady\ndescription: Asisten belajar\nexcludeDefaultComponents: true\ninheritCustomizations: false\n---\n\n{PROMPT} {format}\n\n{}\n",
-        rules(&root)?,
+        "---\nname: {name}\ndescription: Asisten belajar\nexcludeDefaultComponents: true\ninheritCustomizations: false\n---\n\n{instructions}\n",
     );
-    std::fs::write(folder.join(".agents/agents/steady.md"), agent)?;
+    std::fs::write(folder.join(format!(".agents/agents/{name}.md")), agent)?;
     let mut agy = command("agy");
     // A key in the environment would be billed instead of the user's Google login.
-    agy.args(["acp", "--agent", "steady"]).env_remove("GEMINI_API_KEY").current_dir(&folder);
+    agy.args(["acp", "--agent", name]).env_remove("GEMINI_API_KEY").current_dir(&folder);
     let agent = Agent::Antigravity { session: String::new(), text: String::new() };
     let (mut process, mut link, mut from) = spawn(&mut agy, agent, "Antigravity CLI (agy) tidak ditemukan.".into())?;
-    let opened = link.open_session(&mut from, &folder, &root, model);
+    let opened = link.open_session(&mut from, &folder, root, model);
     if let Err(e) = opened {
         end(&mut process);
         return Err(e);
     }
     Ok((process, link, from))
+}
+
+/// Asks Antigravity one question. It gets no tools and no study data, only what is in `content`.
+pub fn ask_antigravity(name: &str, instructions: &str, content: Value) -> AppResult<String> {
+    let (mut process, mut link, from) = open_antigravity(name, instructions, None, "").map_err(|e| e.to_string())?;
+    let answer = link.answer(content, from);
+    end(&mut process);
+    answer.map_err(|e| e.to_string())
 }
 
 fn end(process: &mut Child) {
@@ -381,7 +394,7 @@ impl<W: Write> Link<W> {
         Link { to, agent, history: String::new(), last: Value::Null }
     }
 
-    fn open_session(&mut self, from: &mut impl BufRead, folder: &Path, root: &Path, model: &str) -> Result<()> {
+    fn open_session(&mut self, from: &mut impl BufRead, folder: &Path, root: Option<&Path>, model: &str) -> Result<()> {
         let mut call = |id: u32, method: &str, params: Value| -> Result<Value> {
             send(&mut self.to, json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
             for line in from.by_ref().lines() {
@@ -396,15 +409,16 @@ impl<W: Write> Link<W> {
             Err(Error::other("Antigravity berhenti sebelum siap."))
         };
         call(1, "initialize", json!({ "protocolVersion": 1, "clientCapabilities": {} }))?;
-        let opened = call(2, "session/new", json!({
-            "cwd": folder,
-            "mcpServers": [{
+        let mut session = json!({ "cwd": folder, "mcpServers": [] });
+        if let Some(root) = root {
+            session["mcpServers"] = json!([{
                 "name": SERVER, "command": std::env::current_exe()?, "args": ["--mcp"],
                 "env": [{ "name": "STUDY_DIR", "value": root }],
-            }],
+            }]);
             // Otherwise the agent has to read the tool descriptions from disk, which it cannot.
-            "_meta": { "antigravity": { "eagerMcpServers": [SERVER] } },
-        }))?;
+            session["_meta"] = json!({ "antigravity": { "eagerMcpServers": [SERVER] } });
+        }
+        let opened = call(2, "session/new", session)?;
         let id = opened["sessionId"].as_str().ok_or_else(|| Error::other("Antigravity tidak membuka percakapan."))?;
         if !model.is_empty() {
             call(4, "session/set_model", json!({ "sessionId": id, "modelId": model }))?;
@@ -416,6 +430,24 @@ impl<W: Write> Link<W> {
     fn send_message(&mut self, content: Value) -> Result<()> {
         self.record(content);
         self.prompt(self.last.clone())
+    }
+
+    /// Sends one message and waits for the whole answer. Changes to the data are refused.
+    pub fn answer(&mut self, content: Value, from: impl BufRead) -> Result<String> {
+        self.send_message(content)?;
+        let mut answer = String::new();
+        for line in from.lines() {
+            for event in self.read(&line?)? {
+                match event {
+                    Event::Text { text, .. } => answer = text,
+                    Event::Ask { id, input, .. } => self.send_answer(&id, &input, false)?,
+                    Event::End { error: Some(reason), .. } => return Err(Error::other(format!("Antigravity: {reason}"))),
+                    Event::End { error: None, .. } => return Ok(answer),
+                    _ => {}
+                }
+            }
+        }
+        Err(Error::other("Antigravity berhenti sebelum menjawab."))
     }
 
     /// Adds the user's message to the chat without sending it.
