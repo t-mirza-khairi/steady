@@ -7,7 +7,7 @@ use std::io::{BufRead, Write};
 
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, latihan gym, berat badan, dan evaluasi mingguan milik pengguna. \
+const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, latihan gym, berat badan, evaluasi mingguan, dan pengingat milik pengguna. \
 Deadline pribadi selalu H-2 dari deadline asli, dan tepat waktu dinilai terhadap deadline pribadi. \
 Jangan mengarang data: durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, beban, repetisi, dan target gym, berat badan, dan jawaban evaluasi harus berasal dari pengguna.";
 
@@ -177,6 +177,12 @@ pub fn tools() -> Vec<Value> {
             "weight": { "type": "number", "minimum": 20, "maximum": 400, "description": "Berat badan dalam kg" },
         })),
         tool("delete_body_weight", "Menghapus catatan berat badan di satu tanggal. Hanya kalau pengguna memintanya.", false, json!({ "date": date("Tanggal timbang, date dari list_body_weights") })),
+        tool("list_reminders", "Pengingat yang belum muncul, paling dekat di atas, dan waktu sekarang di now.", true, json!({})),
+        tool("add_reminder", "Membuat pengingat sekali muncul sebagai notifikasi. Panggil list_reminders dulu untuk tahu waktu sekarang. \
+              Tidak bisa berulang, dan Steady harus terbuka saat waktunya. Kalau jamnya tidak disebut, tanyakan ke pengguna.", false, json!({
+            "date": date("Tanggal, YYYY-MM-DD"), "time": text("Jam, HH:MM waktu setempat"), "text": text("Isi pengingat"),
+        })),
+        tool("delete_reminder", "Menghapus pengingat yang belum muncul. Hanya kalau pengguna memintanya. Panggil list_reminders dulu.", false, json!({ "id": id("list_reminders") })),
         tool("todays_review", "Isi evaluasi bertanggal hari ini, atau null.", true, json!({})),
         tool("save_review", "Menyimpan evaluasi mingguan untuk hari ini. Hanya bisa sekali. \
               Yang tidak dijawab pengguna diisi null atau teks kosong.", false, json!({
@@ -266,6 +272,9 @@ fn call(name: &str, a: &Value) -> AppResult<String> {
         "list_body_weights" => show(c::list_body_weights()),
         "add_body_weight" => saved(c::add_body_weight(arg(a, "date")?, arg(a, "weight")?)),
         "delete_body_weight" => saved(c::delete_body_weight(arg(a, "date")?)),
+        "list_reminders" => show(c::list_reminders()),
+        "add_reminder" => saved(c::add_reminder(arg(a, "date")?, arg(a, "time")?, arg(a, "text")?)),
+        "delete_reminder" => saved(c::delete_reminder(arg(a, "id")?)),
         "todays_review" => show(c::todays_review()),
         "save_review" => saved(c::save_review(parse(a)?)),
         _ => Err(format!("Tool \"{name}\" tidak dikenal.")),

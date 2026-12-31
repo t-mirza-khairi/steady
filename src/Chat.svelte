@@ -8,9 +8,10 @@
 
   type List = { start: number | null; items: { text: string; children: Block[] }[] };
   type Block = { text: string } | List;
-  type Answer = { type: "text"; blocks: Block[] };
+  /** `shown` counts the visible words while the answer appears. `whole` means that no more text will come. */
+  type Answer = { type: "text"; blocks: Block[]; shown: number; whole: boolean };
   type Ask = { type: "ask"; id: string; title: string; warning: string | null; fields: [string, string[]][]; input: unknown; outcome?: string };
-  type ChatEvent = Answer | Ask | { type: "note"; text: string } | { type: "end"; error: string | null; stopped: boolean };
+  type ChatEvent = { type: "partial" | "text"; blocks: Block[] } | Ask | { type: "note"; text: string } | { type: "end"; error: string | null; stopped: boolean };
   type Item = { type: "user"; text: string; files: Attachment[] } | { type: "error" | "note" | "restart"; text: string } | Answer | Ask;
 
   const BOLD = /\*\*(\S(?:.*?\S)?)\*\*/s;
@@ -36,6 +37,8 @@
   let stopping = $state(false);
   let confirming = $state(false);
   let answering = false;
+  /** The answer whose words are still appearing. */
+  let live = $state<Answer>();
   /** The first item that arrived while another page was open. */
   let unseen: number | undefined;
   let log: HTMLElement;
@@ -74,10 +77,77 @@
 
   /** Shows a new item from its start, unless the user is reading further up. */
   function add(item: Item, follow = atEnd()) {
+    if (live) live.shown = Infinity;
+    live = undefined;
     items.push(item);
     if (!page.offsetParent) unseen ??= items.length - 1;
     else if (follow) reveal();
   }
+
+  // Keeps the space that ends each word.
+  const words = (text: string) => text.split(/(?<=\s)(?=\S)/);
+  const count = (blocks: Block[]): number =>
+    blocks.reduce((n, b) => n + ("text" in b ? words(b.text).length : b.items.reduce((m, i) => m + words(i.text).length + count(i.children), 0)), 0);
+
+  /** The first `limit` words. */
+  function firstWords(blocks: Block[], limit: number): Block[] {
+    if (limit === Infinity) return blocks;
+    const cut = (text: string) => {
+      const all = words(text);
+      const part = all.slice(0, limit).join("").trimEnd();
+      limit -= all.length;
+      // Closes bold text that is not complete yet.
+      return part.split("**").length % 2 ? part : `${part}**`;
+    };
+    const walk = (blocks: Block[]): Block[] => {
+      const result: Block[] = [];
+      for (const b of blocks) {
+        if (limit <= 0) break;
+        if ("text" in b) result.push({ text: cut(b.text) });
+        else {
+          const items: List["items"] = [];
+          for (const i of b.items) if (limit > 0) items.push({ text: cut(i.text), children: walk(i.children) });
+          result.push({ start: b.start, items });
+        }
+      }
+      return result;
+    };
+    return walk(blocks);
+  }
+
+  function write(blocks: Block[], whole: boolean) {
+    if (live && !live.whole) Object.assign(live, { blocks, whole });
+    // The last word may still be incomplete, so an answer starts at its second.
+    else if (whole || count(blocks) > 1) {
+      add({ type: "text", blocks, shown: 1, whole });
+      live = items.at(-1) as Answer;
+    }
+  }
+
+  /** Shows the next words, more at once when many are waiting. */
+  async function showWords(answer: Answer) {
+    const total = count(answer.blocks);
+    const waiting = total - (answer.whole ? 0 : 1) - answer.shown;
+    if (waiting > 0) {
+      const follow = atEnd();
+      answer.shown += Math.ceil(waiting / 12);
+      await tick();
+      const element = log.children[items.indexOf(answer)];
+      // Follows the text until the answer's start reaches the top, where `reveal` would put it.
+      if (follow && element?.getBoundingClientRect().top > 80) element.scrollIntoView();
+    } else if (answer.whole) {
+      // After the last word has faded in.
+      setTimeout(() => (answer.shown = Infinity), 250);
+      if (live === answer) live = undefined;
+    }
+  }
+
+  $effect(() => {
+    if (!live) return;
+    const answer = live;
+    const timer = setInterval(() => showWords(answer), 40);
+    return () => clearInterval(timer);
+  });
 
   /** Called when this page opens, because a hidden page cannot scroll. */
   export function opened() {
@@ -89,6 +159,7 @@
 
   function finish() {
     busy = stopping = false;
+    if (live) live.whole = true;
     for (const i of items) if (i.type === "ask") i.outcome ??= "Dibatalkan";
   }
 
@@ -136,6 +207,7 @@
     const listening = listen<ChatEvent>("chat", ({ payload }) => {
       // The only note says that Antigravity took over at Claude's limit.
       if (payload.type === "note") model = current = ANTIGRAVITY;
+      if ("blocks" in payload) return write(payload.blocks, payload.type === "text");
       if (payload.type !== "end") return add(payload);
       if (payload.stopped) takeBack(items.length - 1);
       if (stopping && payload.error && !payload.stopped) {
@@ -202,6 +274,7 @@
   async function reset() {
     await invoke("chat_reset");
     items = [];
+    live = undefined;
     busy = stopping = confirming = false;
     focusField();
     loadAll();
@@ -219,7 +292,8 @@
   }
 </script>
 
-{#snippet rich(text: string)}{#each text.split(BOLD) as part, i}{#if i % 2}<strong>{part}</strong>{:else}{part}{/if}{/each}{/snippet}
+{#snippet spans(text: string)}{#each words(text) as word}<span>{word}</span>{/each}{/snippet}
+{#snippet rich(text: string)}{#each text.split(BOLD) as part, i}{#if i % 2}<strong>{@render spans(part)}</strong>{:else}{@render spans(part)}{/if}{/each}{/snippet}
 
 {#snippet content(blocks: Block[])}
   {#each blocks as block}
@@ -246,7 +320,7 @@
     {/if}
   </header>
 
-  <div class="stack" role="log" aria-label="Percakapan" bind:this={log}>
+  <div class="stack" role="log" aria-label="Percakapan" aria-busy={!!live} bind:this={log}>
     {#each items as item, i (i)}
       {#if item.type === "ask"}
         <section class={["panel-form", "ask", { pending: !item.outcome }]} tabindex="-1" aria-label="Permintaan izin">
@@ -270,7 +344,7 @@
           {/if}
         </section>
       {:else if item.type === "text"}
-        <div class="message answer"><span class="visually-hidden">Asisten:</span>{@render content(item.blocks)}</div>
+        <div class={["message", "answer", { live: item.shown < Infinity }]}><span class="visually-hidden">Asisten:</span>{@render content(firstWords(item.blocks, item.shown))}</div>
       {:else if item.type === "user"}
         <div class="message user">
           <span class="visually-hidden">Kamu:</span>
@@ -291,6 +365,7 @@
 
   <form onsubmit={send}>
     <div class="row status">
+      {#if busy && !waiting && !stopping}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{/if}
       <p class="small muted" role="status">{stopping ? "Menghentikan..." : waiting ? "Menunggu izinmu." : reading ? "Membaca file..." : busy ? "Sedang menjawab..." : ""}</p>
       {#if waiting && !stopping}<button type="button" class="quiet small" onclick={showAsk}>Lihat permintaan</button>{/if}
     </div>
@@ -358,7 +433,9 @@
   .files button { padding: 3px 10px; }
   .answer, .intro { max-width: 60ch; }
   .answer { display: grid; gap: 12px; white-space: normal; }
-  .answer p { text-wrap: pretty; }
+  /* Only while words appear, because reopening the page would play it again. */
+  .live :is(p, strong) > :global(span) { animation: appear 250ms ease-out; }
+  @keyframes appear { from { opacity: 0; } }
   ul, ol { display: grid; gap: 8px; margin: 0; padding-left: 24px; }
   li > :global(:is(ul, ol)) { margin-top: 8px; }
   li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -374,6 +451,12 @@
   .restart::before, .restart::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
   form { position: sticky; bottom: -40px; display: grid; gap: 6px; padding: 8px 0 20px; background: var(--bg); }
   .status { min-height: 28px; }
+  .dots { display: flex; gap: 4px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: bounce 1.2s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: 150ms; }
+  .dots i:nth-child(3) { animation-delay: 300ms; }
+  @keyframes bounce { 0%, 60%, 100% { transform: none; opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .dots i, .live :is(p, strong) > :global(span) { animation: none; } }
   .box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px; border: 1px solid var(--field-border); border-radius: 20px; background: var(--tint); }
   .box .quiet:hover:not(:disabled) { background: var(--track); }
   .box:has(textarea:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }

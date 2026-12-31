@@ -1,7 +1,7 @@
 //! Commands called by the frontend and the MCP server.
 use crate::files::{file_name, folder_entries, AppResult};
 use crate::{chat, english, gym, labs, materials, presentations, records, reminder, review, plan, assignments};
-use chrono::{DateTime, Days, Local, NaiveDate, TimeZone};
+use chrono::{DateTime, Days, Local, NaiveDate, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -402,6 +402,19 @@ pub fn delete_body_weight(date: NaiveDate) -> AppResult<()> {
     gym::delete_body_weight(&root(), date)
 }
 
+/// Reminders are only offered over MCP; the window has no page for them.
+pub fn list_reminders() -> AppResult<reminder::Reminders> {
+    Ok(reminder::Reminders { now: Local::now().naive_local(), reminders: reminder::list(&root())? })
+}
+
+pub fn add_reminder(date: NaiveDate, time: NaiveTime, text: String) -> AppResult<()> {
+    reminder::add(&root(), date.and_time(time), &text, Local::now().naive_local())
+}
+
+pub fn delete_reminder(id: i64) -> AppResult<()> {
+    reminder::delete(&root(), id)
+}
+
 /// The saved record that `tool` is about to change, for the permission card. `None` if the tool does not take an id.
 pub fn describe(tool: &str, id: i64) -> AppResult<Option<String>> {
     let root = root();
@@ -423,6 +436,10 @@ pub fn describe(tool: &str, id: i64) -> AppResult<Option<String>> {
             .into_iter()
             .find(|s| s.id == id)
             .map(|s| format!("{}, {}, {} kg x {}", s.date, s.exercise, s.weight_kg.to_string().replace('.', ","), s.reps)),
+        "delete_reminder" => reminder::list(&root)?
+            .into_iter()
+            .find(|r| r.id == id)
+            .map(|r| format!("{}, {}", r.at.format("%Y-%m-%d %H.%M"), r.text)),
         _ => return Ok(None),
     };
     Ok(Some(found.unwrap_or("tidak ditemukan".into())))
@@ -430,7 +447,7 @@ pub fn describe(tool: &str, id: i64) -> AppResult<Option<String>> {
 
 /// Checks every half minute, because a single long sleep would drift while the Mac sleeps.
 fn remind(app: tauri::AppHandle) {
-    let mut last_errors: [String; 3] = Default::default();
+    let mut last_errors: [String; 4] = Default::default();
     loop {
         std::thread::sleep(std::time::Duration::from_secs(30));
         // macOS shows no banner for the app in front, so wait until another app is.
@@ -442,6 +459,7 @@ fn remind(app: tauri::AppHandle) {
             ("Cek Steady hari ini", reminder::take(&root, now)),
             ("Waktunya belajar", reminder::take_start(&root, now)),
             ("Timer masih berjalan", reminder::take_timer(&root, now)),
+            ("Pengingat", reminder::take_due(&root, now)),
         ];
         for ((title, result), last_error) in checks.into_iter().zip(&mut last_errors) {
             let body = match result {

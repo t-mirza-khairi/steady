@@ -816,6 +816,34 @@ fn reminds_of_a_forgotten_timer() {
 }
 
 #[test]
+fn shows_each_reminder_once() {
+    let d = copy_data();
+    // A database from before reminders existed.
+    reminder::list(&d).unwrap();
+    rusqlite::Connection::open(d.join("data/steady.db")).unwrap().execute_batch("DROP TABLE reminders").unwrap();
+
+    let at = |s: &str| s.parse::<chrono::NaiveDateTime>().unwrap();
+    let now = at("2027-01-20T12:00:00");
+    reminder::add(&d, at("2027-01-21T07:00:00"), "Kumpulkan\nlaporan", now).unwrap();
+    reminder::add(&d, at("2027-01-20T13:00:00"), "Makan", now).unwrap();
+    reminder::add(&d, at("2027-01-22T07:00:00"), "Batal", now).unwrap();
+    assert!(reminder::add(&d, now, "x", now).unwrap_err().contains("Sekarang 2027-01-20 12.00"));
+    assert!(reminder::add(&d, at("2027-01-21T07:00:00"), " ", now).is_err());
+
+    let all = reminder::list(&d).unwrap();
+    assert_eq!(all.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["Makan", "Kumpulkan laporan", "Batal"]);
+    reminder::delete(&d, all[2].id).unwrap();
+    assert!(reminder::delete(&d, all[2].id).is_err());
+
+    let take = |s: &str| reminder::take_due(&d, at(s)).unwrap();
+    assert_eq!(take("2027-01-20T12:59:59"), None);
+    assert_eq!(take("2027-01-20T13:00:20").unwrap(), "Makan");
+    assert_eq!(take("2027-01-20T13:00:50"), None);
+    assert_eq!(take("2027-01-21T09:00:00").unwrap(), "Kumpulkan laporan (untuk 2027-01-21 07.00)");
+    assert!(reminder::list(&d).unwrap().is_empty());
+}
+
+#[test]
 fn counts_commits() {
     let d = copy_data();
     let repo = d.join("rust/latihan");
@@ -943,6 +971,21 @@ fn chat_continues_with_antigravity_at_the_limit() {
     chat::converse("halo\n".as_bytes(), &mut screen, link, claude.as_bytes(), || Err(std::io::Error::other("agy tidak ada"))).unwrap();
     let screen = String::from_utf8(screen).unwrap();
     assert!(screen.contains("Gagal: You've hit your 5-hour limit") && screen.contains("agy tidak ada"), "{screen}");
+}
+
+#[test]
+fn chat_streams_answers() {
+    let stream = |event: Value| json!({ "type": "stream_event", "event": event }).to_string();
+    let start = stream(json!({ "type": "content_block_start", "content_block": { "type": "text", "text": "" } }));
+    let delta = |text: &str| stream(json!({ "type": "content_block_delta", "delta": { "type": "text_delta", "text": text } }));
+    let mut link = chat::Link::new(Vec::new(), chat::CLAUDE);
+    let mut read = |line: &str| serde_json::to_value(link.read(line).unwrap()).unwrap();
+    assert_eq!(read(&start), json!([]));
+    assert_eq!(read(&delta("Ha")), json!([{ "type": "partial", "blocks": [{ "text": "Ha" }] }]));
+    assert_eq!(read(&delta("lo")), json!([{ "type": "partial", "blocks": [{ "text": "Halo" }] }]));
+    // Each part of an answer starts empty.
+    read(&start);
+    assert_eq!(read(&delta("Lagi")), json!([{ "type": "partial", "blocks": [{ "text": "Lagi" }] }]));
 }
 
 #[test]
