@@ -30,8 +30,8 @@
   let minutes = $state<number>();
   // shortcut: kept in memory, so closing the app mid-session loses the assignment's step. Store it with the active session if that matters.
   let assignment = $state<Assignment>();
-  /** The running session was started from `assignment`, not by the assistant or over MCP. */
-  let started = $state(false);
+  /** Start time of the session started from `assignment`, or "new" until it is known. The assistant or MCP can start others. */
+  let assignmentSession = $state<string>();
 
   const h = $derived(today.value);
   const plannedCategory = $derived(h?.blocks.find((b) => b.category)?.category);
@@ -39,7 +39,13 @@
   const category = $derived(activeSession.value?.category ?? (chosen || defaultCategory));
   const urgentStep = $derived((assignments.value ?? []).find((t) => isUrgent(t) && t.first_step)?.first_step);
   // Before the start, an assignment that was finished or changed in the meantime no longer counts.
-  const picked = $derived((activeSession.value ? started : started || assignments.value?.some((t) => t.line === assignment?.line && !t.done)) ? assignment : undefined);
+  const picked = $derived(
+    (activeSession.value
+      ? assignmentSession === "new" || assignmentSession === activeSession.value.start
+      : assignments.value?.some((t) => t.line === assignment?.line && !t.done))
+      ? assignment
+      : undefined,
+  );
   const firstStep = $derived(
     (picked ? picked.first_step : (category === plannedCategory && h?.first_step) || (category === defaultCategory && urgentStep)) ||
       FIRST_STEPS[category] ||
@@ -63,18 +69,17 @@
   }
   async function start() {
     clock.now = Date.now();
-    started = !!picked;
-    if (!(await run("start_session", { category }))) started = false;
+    assignmentSession = picked && "new";
+    const ok = await run("start_session", { category });
+    if (assignmentSession) assignmentSession = ok ? activeSession.value?.start : undefined;
   }
   /** Shows an assignment's first step here, so its category can be checked before starting. */
   export function pick(t?: Assignment) {
     assignment = t;
-    started = false;
     return nameCategory();
   }
   function ended() {
     stoppedAt = assignment = undefined;
-    started = false;
   }
   /** Swaps the picker and the name field, and keeps the keyboard on whichever is shown. */
   async function nameCategory(name?: string) {
@@ -158,7 +163,7 @@
     {:else}
       <div>
         <h2>{firstStep}</h2>
-        <p class="small">{picked ? `Langkah pertama untuk ${picked.name}` : "Langkah pertama, 5 menit"}</p>
+        <p class="small">{picked ? `Langkah ${picked.first_step ? "pertama" : "umum"} untuk ${picked.name}` : "Langkah pertama, 5 menit"}</p>
       </div>
       {#if categories.error}<p class="alert" role="alert">{categories.error}</p>{/if}
       <div class="controls" bind:this={controls}>

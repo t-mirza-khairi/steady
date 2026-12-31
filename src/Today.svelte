@@ -165,9 +165,9 @@
         {#each urgent as t (t.index)}
           <li>
             <span class="mark"><Icon name="bell" /></span>
-            <div><p>{t.name}</p><p class="small muted">{t.course}{t.first_step ? ` · ${t.first_step}` : ""}</p></div>
+            <div><p><strong>{t.name}</strong></p><p class="small muted">{t.course}{t.first_step ? ` · ${t.first_step}` : ""}</p></div>
             <span class={["small", daysLeft(t.personal_deadline) <= 0 ? "danger" : "muted"]}>{daysLeftText(t.personal_deadline)}</span>
-            <button class="primary" disabled={activeSession.value !== null} aria-label="Mulai: {t.name}" onclick={() => startAssignment(t)}>Mulai</button>
+            <button disabled={activeSession.value !== null} aria-label="Mulai: {t.name}" onclick={() => startAssignment(t)}>Mulai</button>
           </li>
         {/each}
       </ul>
