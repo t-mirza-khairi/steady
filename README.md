@@ -112,3 +112,7 @@ Ada 49 tes Rust dan 5 tes frontend, antara lain untuk penulisan bersamaan, impor
 - [Panduan](docs/panduan.md): cara kerja rinci, file data, server MCP, dan aturan hitungan
 - [Produk](PRODUCT.md) dan [desain](DESIGN.md): tujuan, batasan, dan sistem visual
 - [Glosarium](GLOSSARY.md): istilah di layar dan padanannya di kode
+
+## Lisensi
+
+Kode Steady memakai [lisensi MIT](LICENSE). Yang tidak termasuk: logo Duolingo dan Stimuler di `src/logos/`, yang milik pemiliknya masing-masing, dan font Kumbh Sans di `src/fonts/`, yang memakai SIL Open Font License.
