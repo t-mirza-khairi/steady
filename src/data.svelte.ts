@@ -141,8 +141,9 @@ export const gymPrograms = new Source<GymProgram[]>("list_gym_programs");
 export const gymWeek = new Source<{ days: string[]; target: number | null }>("gym_week");
 export const bodyWeights = new Source<{ date: string; weight_kg: number }[]>("list_body_weights");
 export const review = new Source<string | null>("todays_review");
+export const reviewDue = new Source<boolean>("review_due");
 
-const sources = [today, assignments, categories, activeSession, sessions, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, markedLabs, english, gym, gymSets, gymPrograms, gymWeek, bodyWeights, review];
+const sources = [today, assignments, categories, activeSession, sessions, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, markedLabs, english, gym, gymSets, gymPrograms, gymWeek, bodyWeights, review, reviewDue];
 export const loadAll = () => Promise.all(sources.map((s) => s.load()));
 
 /** Chosen on the Gym page and shared with the side panel. No date means today. */

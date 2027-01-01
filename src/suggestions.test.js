@@ -13,7 +13,7 @@ const day = (start, minutes) => ({ start, blocks: minutes ? [{ name: "Matematika
 
 beforeEach(() => {
   data.clock.now = new Date("2027-01-20T19:00").getTime();
-  for (const source of [data.assignments, data.hours, data.today, data.todaysMinutes]) source.value = undefined;
+  for (const source of [data.assignments, data.hours, data.today, data.todaysMinutes, data.reviewDue]) source.value = undefined;
 });
 
 test("general suggestions remain without urgent assignments or missing hours", () => {
@@ -51,11 +51,20 @@ test("a plan is offered until today's planned minutes are reached", () => {
   assert.equal(suggestions().length, 3);
 });
 
+test("the weekly review comes first while it is due", () => {
+  data.assignments.value = [assignment("Laporan 1", "2027-01-20")];
+  data.reviewDue.value = true;
+  assert.equal(suggestions()[0], "Bantu isi evaluasi minggu ini.");
+  data.reviewDue.value = false;
+  assert.equal(suggestions()[0], "Pecah tugas Laporan 1 (Fisika) jadi langkah kecil.");
+});
+
 test("at most four suggestions", () => {
   data.assignments.value = [assignment("Laporan 1", "2027-01-20")];
   data.hours.value = [{ minutes: {}, target: { Matematika: 300 } }];
   data.today.value = day("20:00:00", 90);
   data.todaysMinutes.value = {};
+  data.reviewDue.value = true;
   assert.equal(new Set(suggestions()).size, 4);
 });
 

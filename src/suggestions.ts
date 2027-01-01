@@ -1,8 +1,10 @@
-import { assignments, formatMinutes, hours, isUrgent, minuteOfDay, sum, today, todaysMinutes } from "./data.svelte";
+import { assignments, formatMinutes, hours, isUrgent, minuteOfDay, reviewDue, sum, today, todaysMinutes } from "./data.svelte";
 
 /** Up to four questions for an empty chat: first what today's data calls for, then general ones. */
 export function suggestions(): string[] {
   const result: string[] = [];
+
+  if (reviewDue.value) result.push("Bantu isi evaluasi minggu ini.");
 
   // The list is sorted by deadline.
   const urgent = assignments.value?.find(isUrgent);
