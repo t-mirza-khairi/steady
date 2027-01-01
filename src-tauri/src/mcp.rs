@@ -9,7 +9,7 @@ const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2024-11-05"];
 
 const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, latihan gym, berat badan, evaluasi mingguan, dan pengingat milik pengguna. \
 Deadline pribadi selalu H-2 dari deadline asli, dan tepat waktu dinilai terhadap deadline pribadi. \
-Jangan mengarang data: durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, beban, repetisi, dan target gym, berat badan, dan jawaban evaluasi harus berasal dari pengguna.";
+Jangan mengarang data: durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, beban, repetisi, dan target gym, berat badan, dan jawaban evaluasi harus berasal dari pengguna. Di evaluasi, hanya video, commit, dan jam belajar yang boleh diisi dari data Steady.";
 
 /// Every property is required; optional answers are sent as null or an empty string.
 fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Value {
@@ -186,7 +186,7 @@ pub fn tools() -> Vec<Value> {
         tool("delete_reminder", "Menghapus pengingat yang belum muncul. Hanya kalau pengguna memintanya. Panggil list_reminders dulu.", false, json!({ "id": id("list_reminders") })),
         tool("todays_review", "Isi evaluasi bertanggal hari ini, atau null.", true, json!({})),
         tool("save_review", "Menyimpan evaluasi mingguan untuk hari ini. Hanya bisa sekali. \
-              Yang tidak dijawab pengguna diisi null atau teks kosong.", false, json!({
+              Video, commit, dan jam belajar boleh dari data; yang lain, kalau tidak dijawab pengguna, diisi null atau teks kosong.", false, json!({
             "video": yes_no("Ada video latihan?"),
             "video_fix": text("Satu hal yang diperbaiki di video"),
             "commit": yes_no("Ada commit kode?"),
