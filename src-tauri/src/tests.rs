@@ -1126,6 +1126,46 @@ fn chat_streams_answers() {
 }
 
 #[test]
+fn chat_is_kept_until_it_is_deleted() {
+    let d = copy_data();
+    // A database from before chats were kept.
+    gym::set_days_target(&d, 4).unwrap();
+    rusqlite::Connection::open(d.join("data/steady.db")).unwrap().execute_batch("DROP TABLE IF EXISTS chat").unwrap();
+    assert_eq!(chat::load(&d).unwrap(), None);
+    assert_eq!(gym::week(&d, date("2027-01-20")).unwrap().target, Some(4));
+
+    chat::save(&d, Some("[1]")).unwrap();
+    chat::save(&d, Some("[1,2]")).unwrap();
+    assert_eq!(chat::load(&d).unwrap().as_deref(), Some("[1,2]"));
+    chat::save(&d, None).unwrap();
+    assert_eq!(chat::load(&d).unwrap(), None);
+    assert_eq!(gym::week(&d, date("2027-01-20")).unwrap().target, Some(4));
+}
+
+#[test]
+fn chat_resumes_with_either_assistant() {
+    let history = "Pengguna: halo\n\nAsisten: Hai\n\n";
+    let resume = |agent| -> Value {
+        let mut to = Vec::new();
+        chat::Link::new(&mut to, agent).resume(history.into(), "lanjut".into()).unwrap();
+        serde_json::from_slice(&to).unwrap()
+    };
+    let to_claude = resume(chat::CLAUDE);
+    let to_antigravity = resume(chat::Agent::Antigravity { session: "s1".into(), text: String::new() });
+    for content in [&to_claude["message"]["content"], &to_antigravity["params"]["prompt"]] {
+        assert!(content[0]["text"].as_str().unwrap().contains("Pengguna: halo\n\nAsisten: Hai\n\nPengguna: lanjut"), "{content}");
+        assert_eq!(content[1]["text"], "lanjut");
+    }
+
+    // Another assistant that takes over later still gets all of it.
+    let mut old = chat::Link::new(Vec::new(), chat::CLAUDE);
+    old.resume(history.into(), "lanjut".into()).unwrap();
+    let mut to = Vec::new();
+    chat::Link::new(&mut to, chat::CLAUDE).take_over(&mut old).unwrap();
+    assert!(String::from_utf8(to).unwrap().contains("Pengguna: halo"));
+}
+
+#[test]
 fn chat_moves_to_another_model() {
     let file = serde_json::from_value(json!({ "kind": "text", "name": "a.txt", "data": "isi" })).unwrap();
     let mut old = chat::Link::new(Vec::new(), chat::CLAUDE);

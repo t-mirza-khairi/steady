@@ -543,7 +543,7 @@ pub fn run() {
             gym_week, set_gym_target, list_body_weights, add_body_weight,
             list_sessions, update_session, delete_session, delete_category, update_score, delete_score, update_presentation, delete_presentation,
             marked_labs, unmark_lab, list_gym_sets, update_gym_set, delete_gym_set, delete_body_weight,
-            chat::chat_send, chat::chat_models, chat::chat_answer, chat::chat_stop, chat::chat_reset
+            chat::chat_send, chat::chat_models, chat::chat_answer, chat::chat_stop, chat::chat_reset, chat::chat_load, chat::chat_save
         ])
         .run(tauri::generate_context!())
         .expect("aplikasi gagal dibuka");

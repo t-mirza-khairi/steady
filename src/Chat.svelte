@@ -5,15 +5,10 @@
   import { fits, materialFile, readAttachment, type Attachment } from "./attachment";
   import { loadAll } from "./data.svelte";
   import { questionsDraft, suggestions } from "./suggestions";
+  import { ALLOWED, CANCELLED, DENIED, history, restore, serialize, type Answer, type Ask, type Block, type Item, type List } from "./transcript";
   import Icon from "./Icon.svelte";
 
-  type List = { start: number | null; items: { text: string; children: Block[] }[] };
-  type Block = { text: string } | List;
-  /** `shown` counts the visible words while the answer appears. `whole` means that no more text will come. */
-  type Answer = { type: "text"; blocks: Block[]; shown: number; whole: boolean };
-  type Ask = { type: "ask"; id: string; title: string; warning: string | null; fields: [string, string[]][]; input: unknown; outcome?: string };
   type ChatEvent = { type: "partial" | "text"; blocks: Block[] } | Ask | { type: "note"; text: string } | { type: "end"; error: string | null; stopped: boolean };
-  type Item = { type: "user"; text: string; files: Attachment[]; suggested: boolean } | { type: "error" | "note" | "restart"; text: string } | Answer | Ask;
 
   const BOLD = /\*\*(\S(?:.*?\S)?)\*\*/s;
 
@@ -26,6 +21,11 @@
   const ANTIGRAVITY = "antigravity:";
 
   let items = $state<Item[]>([]);
+  const serialized = $derived(serialize(items));
+  /** What the database has. `undefined` while that is unknown, so a chat that could not be read is not replaced. */
+  let saved = $state<string | null>();
+  let loaded = $state(false);
+  let saveError = $state("");
   let model = $state(CLAUDE_MODELS[0].value);
   let antigravityModels = $state.raw<Model[]>([{ value: ANTIGRAVITY, name: "Antigravity bawaan", effort: "" }]);
   /** The model that got the last message. */
@@ -68,7 +68,7 @@
   }
 
   /** True until a message arrives, so a failed suggestion can be clicked again. */
-  const empty = $derived(items.every((i) => i.type === "error"));
+  const empty = $derived(loaded && items.every((i) => i.type === "error"));
   const waiting = $derived(items.some((i) => i.type === "ask" && !i.outcome));
 
   const focusField = () => field.focus({ preventScroll: true });
@@ -81,7 +81,7 @@
 
   /** Shows a new item from its start, unless the user is reading further up. */
   function add(item: Item, follow = atEnd()) {
-    if (live) live.shown = Infinity;
+    if (live) Object.assign(live, { shown: Infinity, whole: true });
     live = undefined;
     items.push(item);
     if (!page.offsetParent) unseen ??= items.length - 1;
@@ -164,7 +164,7 @@
   function finish() {
     busy = stopping = false;
     if (live) live.whole = true;
-    for (const i of items) if (i.type === "ask") i.outcome ??= "Dibatalkan";
+    for (const i of items) if (i.type === "ask") i.outcome ??= CANCELLED;
   }
 
   function fail(error: unknown) {
@@ -176,9 +176,7 @@
   function takeBack(index: number) {
     const item = items[index];
     if (item?.type !== "user") return;
-    // A restart that never answered did not happen for the user; the next message marks it again.
-    const from = items[index - 1]?.type === "restart" ? index - 1 : index;
-    items.splice(from, index - from + 1);
+    items.splice(index, 1);
     if (item.suggested) return;
     draft = [item.text, draft].filter(Boolean).join("\n");
     files = [...item.files, ...files];
@@ -234,6 +232,26 @@
     focusField();
   }
 
+  invoke<string | null>("chat_load")
+    .then((text) => {
+      items = restore(text);
+      saved = serialized;
+      if (!items.length) return;
+      if (page.offsetParent) reveal();
+      else unseen = items.length - 1;
+    })
+    .catch((error) => (saveError = `Percakapan terakhir tidak bisa dibuka, jadi percakapan ini tidak disimpan. ${error}`))
+    .finally(() => (loaded = true));
+
+  function save(text: string | null) {
+    saved = text;
+    invoke("chat_save", { items: text }).then(() => (saveError = ""), (error) => (saveError = `Perubahan percakapan belum tersimpan. ${error}`));
+  }
+
+  $effect(() => {
+    if (saved !== undefined && serialized !== saved) save(serialized);
+  });
+
   $effect(() => {
     const listening = listen<ChatEvent>("chat", ({ payload }) => {
       // The only note says that Antigravity took over at Claude's limit.
@@ -254,7 +272,7 @@
   function sendDraft(e: Event) {
     e.preventDefault();
     const text = draft.trim();
-    if ((!text && !files.length) || busy || reading) return;
+    if ((!text && !files.length) || busy || reading || !loaded) return;
     const sent = files;
     draft = "";
     files = [];
@@ -268,14 +286,14 @@
     const chosen = model;
     busy = true;
     const index = items.length;
+    const earlier = history(items);
     add({ type: "user", text, files: sent, suggested }, true);
     focusField();
     try {
-      const isNew = await invoke<boolean>("chat_send", { text, files: sent, model: chosen });
-      if (isNew && items[index]?.type === "user" && items.slice(0, index).some((i) => i.type !== "error")) {
-        items.splice(index, 0, { type: "restart", text: "Percakapan dimulai ulang. Asisten tidak ingat pesan di atas." });
-        reveal();
-      } else if (!isNew && chosen !== current && items[index]?.type === "user") {
+      const isNew = await invoke<boolean>("chat_send", { text, files: sent, model: chosen, history: earlier });
+      if (isNew) {
+        for (const i of items.slice(0, index)) if (i.type === "user") i.lost = i.files.length > 0;
+      } else if (chosen !== current && items[index]?.type === "user") {
         const { name, effort } = find(chosen);
         const lost = items.slice(0, index).some((i) => i.type === "user" && i.files.length);
         items.splice(index, 0, { type: "note", text: `Dilanjutkan dengan ${name}${effort && ` (${effort})`}.${lost ? " Lampiran sebelumnya tidak ikut, jadi lampirkan lagi kalau masih perlu." : ""}` });
@@ -293,7 +311,7 @@
     answering = true;
     try {
       await invoke("chat_answer", { id: ask.id, input: ask.input, allow });
-      ask.outcome ??= allow ? "Kamu izinkan" : "Kamu tolak";
+      ask.outcome ??= allow ? ALLOWED : DENIED;
       // The buttons are about to disappear, and focus with them.
       focusField();
     } catch (error) {
@@ -311,6 +329,8 @@
   async function reset() {
     await invoke("chat_reset");
     items = [];
+    // Not left to the effect, which skips a chat that could not be read and a delete that failed before.
+    save(null);
     live = undefined;
     busy = stopping = confirming = false;
     focusField();
@@ -352,7 +372,7 @@
         <button class="danger" onclick={reset}>Ya, hapus percakapan ini</button>
         <button class="quiet" onclick={keep} {@attach (b) => b.focus()}>Batal</button>
       </div>
-    {:else if items.length}
+    {:else if items.length || saveError}
       <button onclick={() => (confirming = true)}>Percakapan baru</button>
     {/if}
   </header>
@@ -388,12 +408,13 @@
           {#if item.files.length}
             <ul class="files" aria-label="File terlampir">{#each item.files as f}<li><Icon name="file" size={16} />{f.name}</li>{/each}</ul>
           {/if}
+          {#if item.lost}<p class="small">Isi file tidak disimpan. Lampirkan lagi kalau masih perlu.</p>{/if}
           {#if item.text}<p>{item.text}</p>{/if}
         </div>
       {:else if item.type === "error"}
         <p class="alert" role="alert">{item.text}</p>
       {:else}
-        <p class={["small", "muted", item.type]}>{item.text}</p>
+        <p class="small muted">{item.text}</p>
       {/if}
     {/each}
     {#if empty}
@@ -414,6 +435,7 @@
       <p class="small muted" role="status">{stopping ? "Menghentikan..." : waiting ? "Menunggu izinmu." : reading ? "Membaca file..." : busy ? "Sedang menjawab..." : ""}</p>
       {#if waiting && !stopping}<button type="button" class="quiet small" onclick={showAsk}>Lihat permintaan</button>{/if}
     </div>
+    {#if saveError}<p class="alert" role="alert">{saveError}</p>{/if}
     {#each fileErrors as e}<p class="alert" role="alert">{e}</p>{/each}
     {#if files.length}
       <ul class="files" aria-label="File yang akan dikirim">
@@ -458,7 +480,7 @@
       {#if busy}
         <button type="button" class="primary" aria-label="Berhenti" title="Berhenti" disabled={stopping} onclick={stop}><Icon name="stop" /></button>
       {:else}
-        <button class="primary" aria-label="Kirim" title="Kirim" disabled={!!reading || (!draft.trim() && !files.length)}><Icon name="up" /></button>
+        <button class="primary" aria-label="Kirim" title="Kirim" disabled={!loaded || !!reading || (!draft.trim() && !files.length)}><Icon name="up" /></button>
       {/if}
     </div>
   </form>
@@ -494,8 +516,6 @@
   dt { color: var(--muted); }
   dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   dd ul { gap: 4px; padding-left: 18px; }
-  .restart { display: flex; align-items: center; gap: 14px; }
-  .restart::before, .restart::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
   .suggestion { border-radius: 20px; text-align: left; overflow-wrap: anywhere; }
   form { position: sticky; bottom: -40px; display: grid; gap: 6px; padding: 8px 0 20px; background: var(--bg); }
   .status { min-height: 28px; }
