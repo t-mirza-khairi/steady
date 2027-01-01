@@ -57,7 +57,7 @@ Aplikasi, server MCP, dan obrolan terminal adalah **satu biner** dengan mode ber
 
 - **AI tidak bisa mengubah data diam-diam.** Server MCP punya 58 tool: 25 hanya membaca, 33 mengubah data. Di Asisten, tool yang mengubah data selalu menampilkan kartu izin berisi nilai yang akan disimpan, dan peringatan kalau akibatnya permanen. Lihat [chat.rs](src-tauri/src/chat.rs).
 - **Ganti model di tengah percakapan.** Kalau limit Claude habis, Antigravity melanjutkan dengan membawa teks percakapan sebelumnya, dan pengguna diberi tahu.
-- **Percakapan terakhir tetap ada.** Teks percakapan dengan Asisten disimpan di `data/steady.db` di folder data (`~/Kuliah`) dan dilanjutkan saat Steady dibuka lagi. Dari lampiran hanya namanya yang disimpan. Membuka Steady tidak mengirim apa pun; teks itu ikut dikirim ke penyedia model bersama pesan berikutnya. "Percakapan baru" menghapusnya dari database, tapi salinannya masih ada di cadangan harian `data/backups/` sampai cadangan itu terhapus (30 terakhir disimpan).
+- **Percakapan lama tetap ada.** Teks setiap percakapan dengan Asisten disimpan di `data/steady.db` di folder data (`~/Kuliah`). Yang terakhir tampil saat Steady dibuka lagi, dan yang lain bisa dibuka dan dilanjutkan dari daftarnya. Dari lampiran hanya namanya yang disimpan. Membuka Steady tidak mengirim apa pun; teks itu ikut dikirim ke penyedia model bersama pesan berikutnya. Percakapan yang dihapus hilang dari database, tapi salinannya masih ada di cadangan harian `data/backups/` sampai cadangan itu terhapus (30 terakhir disimpan).
 - **SQLite untuk catatan, Markdown untuk rencana.** Aplikasi dan server MCP bisa menulis bersamaan, dan CSV di versi awal berisiko saling menimpa. Alasannya ada di [ADR 0001](docs/adr/0001-sqlite-untuk-data.md).
 - **Data lama tidak hilang.** Impor dari CSV dibatalkan seluruhnya kalau ada satu baris yang tidak terbaca. Database dicadangkan sebelum perubahan pertama tiap hari, dan `tugas.md` sebelum setiap perubahan.
 - **Sedikit dependensi.** Di frontend hanya API Tauri yang ikut ke aplikasi. Grafik dibuat sendiri dengan SVG dan CSS.
@@ -106,7 +106,7 @@ Asisten bersifat opsional dan memerlukan [Claude Code](https://claude.com/claude
 npm test
 ```
 
-Ada 57 tes Rust dan 13 tes frontend, antara lain untuk penulisan bersamaan, impor data lama, perhitungan target, server MCP, dan izin asisten.
+Ada 58 tes Rust dan 13 tes frontend, antara lain untuk penulisan bersamaan, impor data lama, perhitungan target, server MCP, dan izin asisten.
 
 ## Dokumen lain
 

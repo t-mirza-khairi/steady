@@ -42,6 +42,10 @@ _Avoid_: Video (itu rekamannya di folder `video/`)
 Soal dari satu file materi yang diberikan Asisten satu per satu. Skornya bisa dicatat sebagai kuis.
 _Avoid_: Latihan presentasi (itu menjelaskan materi tanpa membaca)
 
+**Percakapan** (di kode: `chats`):
+Tanya jawab dengan Asisten yang disimpan dan bisa dilanjutkan. Judulnya pesan pertama.
+_Avoid_: Sesi (itu waktu belajar)
+
 **Hari lab** (di kode: `LabDay`):
 Hari praktikum satu mata kuliah. Datanya diolah malam itu juga.
 

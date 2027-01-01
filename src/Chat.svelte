@@ -3,12 +3,15 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { fits, materialFile, readAttachment, type Attachment } from "./attachment";
-  import { loadAll } from "./data.svelte";
+  import { formatPastDate, iso, loadAll } from "./data.svelte";
   import { questionsDraft, suggestions } from "./suggestions";
   import { ALLOWED, CANCELLED, DENIED, history, restore, serialize, type Answer, type Ask, type Block, type Item, type List } from "./transcript";
+  import ConfirmButton from "./ConfirmButton.svelte";
   import Icon from "./Icon.svelte";
 
   type ChatEvent = { type: "partial" | "text"; blocks: Block[] } | Ask | { type: "note"; text: string } | { type: "end"; error: string | null; stopped: boolean };
+
+  type Saved = { id: number; title: string; updated: string };
 
   const BOLD = /\*\*(\S(?:.*?\S)?)\*\*/s;
 
@@ -22,10 +25,19 @@
 
   let items = $state<Item[]>([]);
   const serialized = $derived(serialize(items));
-  /** What the database has. `undefined` while that is unknown, so a chat that could not be read is not replaced. */
-  let saved = $state<string | null>();
+  /** A new chat gets its id here, and is in the database from its first message on. */
+  let chatId = $state(Date.now());
+  /** What the database has of this chat. */
+  let saved = $state<string | null>(null);
+  /** False while another chat is being opened. Until then nothing can be sent, and late answers are dropped. */
   let loaded = $state(false);
+  /** The list of saved chats, while it is shown. */
+  let chats = $state.raw<Saved[]>();
+  let listing = $state(false);
+  let chatError = $state("");
   let saveError = $state("");
+  /** The last save, which may still fail. */
+  let saving: Promise<void> | undefined;
   let model = $state(CLAUDE_MODELS[0].value);
   let antigravityModels = $state.raw<Model[]>([{ value: ANTIGRAVITY, name: "Antigravity bawaan", effort: "" }]);
   /** The model that got the last message. */
@@ -45,6 +57,7 @@
   let unseen: number | undefined;
   let log: HTMLElement;
   let page: HTMLElement;
+  let list = $state<HTMLElement>();
   let field: HTMLTextAreaElement;
   let picker: HTMLInputElement;
 
@@ -167,7 +180,12 @@
     for (const i of items) if (i.type === "ask") i.outcome ??= CANCELLED;
   }
 
-  function fail(error: unknown) {
+  /** Whether what belongs to this chat may still change the page. */
+  const isOpen = (id: number) => id === chatId && loaded;
+
+  /** `from` is the chat that the error belongs to. */
+  function fail(error: unknown, from: number) {
+    if (!isOpen(from)) return;
     finish();
     add({ type: "error", text: String(error) });
   }
@@ -232,28 +250,115 @@
     focusField();
   }
 
-  invoke<string | null>("chat_load")
-    .then((text) => {
-      items = restore(text);
-      saved = serialized;
-      if (!items.length) return;
-      if (page.offsetParent) reveal();
-      else unseen = items.length - 1;
-    })
-    .catch((error) => (saveError = `Percakapan terakhir tidak bisa dibuka, jadi percakapan ini tidak disimpan. ${error}`))
+  function show(id: number, next: Item[]) {
+    chatId = id;
+    items = next;
+    saved = serialized;
+    live = unseen = undefined;
+    confirming = false;
+    saveError = "";
+    if (!items.length) return;
+    if (page.offsetParent) reveal();
+    else unseen = items.length - 1;
+  }
+
+  const load = async (id: number) => restore(await invoke<string>("chat_load", { id }));
+
+  invoke<Saved[]>("chat_list")
+    .then(async ([last]) => last && show(last.id, await load(last.id)))
+    .catch((error) => (chatError = `Percakapan terakhir tidak bisa dibuka. ${error}`))
     .finally(() => (loaded = true));
 
-  function save(text: string | null) {
+  async function save() {
+    const text = serialized;
     saved = text;
-    invoke("chat_save", { items: text }).then(() => (saveError = ""), (error) => (saveError = `Perubahan percakapan belum tersimpan. ${error}`));
+    try {
+      await invoke("chat_save", { id: chatId, items: text });
+      saveError = "";
+    } catch (error) {
+      saveError = `Perubahan percakapan belum tersimpan. ${error}`;
+    }
+    if (listing) loadList();
   }
 
   $effect(() => {
-    if (saved !== undefined && serialized !== saved) save(serialized);
+    if (serialized !== saved) saving = save();
   });
 
+  async function loadList() {
+    try {
+      chats = await invoke<Saved[]>("chat_list");
+    } catch (error) {
+      chatError = `Daftar percakapan tidak bisa dibuka. ${error}`;
+    }
+  }
+
+  function toggleList() {
+    listing = !listing;
+    chats = undefined;
+    chatError = "";
+    if (listing) loadList();
+  }
+
+  /** Opens a saved chat, or a new one without `id`. An answer that is being written ends, and what it has so far is kept. */
+  async function change(id?: number) {
+    if (!loaded) return;
+    chatError = "";
+    if (id !== chatId) {
+      try {
+        const next = id === undefined ? [] : await load(id);
+        if (!loaded) return;
+        loaded = false;
+        if (busy) {
+          finish();
+          add({ type: "note", text: "Jawaban dihentikan." });
+        }
+        // The assistant only remembers this chat. The next message starts one that gets the other chat as text.
+        await invoke("chat_reset");
+        if (serialized !== saved || saveError) saving = save();
+        await saving;
+        // A chat that is not saved stays open, because leaving would lose it.
+        if (!saveError) show(id ?? Date.now(), next);
+      } catch (error) {
+        chatError = `Percakapan itu tidak bisa dibuka. ${error}`;
+      }
+      loaded = true;
+      loadAll();
+      if (chatError || saveError) return;
+    }
+    listing = confirming = false;
+    focusField();
+  }
+
+  async function remove(id: number) {
+    // The chat may be the one that is being opened.
+    if (!loaded) return;
+    const open = id === chatId;
+    chatError = "";
+    try {
+      if (open) {
+        loaded = false;
+        finish();
+        await invoke("chat_reset");
+      }
+      await invoke("chat_save", { id, items: null });
+      if (open) show(Date.now(), []);
+    } catch (error) {
+      chatError = `Percakapan belum terhapus. ${error}`;
+    }
+    if (open) {
+      loaded = true;
+      loadAll();
+    }
+    await loadList();
+    await tick();
+    // The pressed button is gone, and focus with it.
+    list?.focus();
+  }
+
   $effect(() => {
-    const listening = listen<ChatEvent>("chat", ({ payload }) => {
+    const listening = listen<[number, ChatEvent]>("chat", ({ payload: [from, payload] }) => {
+      if (!isOpen(from)) return;
       // The only note says that Antigravity took over at Claude's limit.
       if (payload.type === "note") model = current = ANTIGRAVITY;
       if ("blocks" in payload) return write(payload.blocks, payload.type === "text");
@@ -262,7 +367,7 @@
       if (stopping && payload.error && !payload.stopped) {
         finish();
         add({ type: "note", text: "Jawaban dihentikan." });
-      } else if (payload.error) fail(payload.error);
+      } else if (payload.error) fail(payload.error, from);
       else finish();
       loadAll();
     });
@@ -284,13 +389,15 @@
   async function send(text: string, sent: Attachment[], suggested: boolean) {
     if (busy) return;
     const chosen = model;
+    const from = chatId;
     busy = true;
     const index = items.length;
     const earlier = history(items);
     add({ type: "user", text, files: sent, suggested }, true);
     focusField();
     try {
-      const isNew = await invoke<boolean>("chat_send", { text, files: sent, model: chosen, history: earlier });
+      const isNew = await invoke<boolean>("chat_send", { chatId: from, text, files: sent, model: chosen, history: earlier });
+      if (!isOpen(from)) return;
       if (isNew) {
         for (const i of items.slice(0, index)) if (i.type === "user") i.lost = i.files.length > 0;
       } else if (chosen !== current && items[index]?.type === "user") {
@@ -301,21 +408,22 @@
       }
       current = chosen;
     } catch (error) {
-      takeBack(index);
-      fail(error);
+      if (isOpen(from)) takeBack(index);
+      fail(error, from);
     }
   }
 
   async function answer(ask: Ask, allow: boolean) {
     if (answering || stopping) return;
     answering = true;
+    const from = chatId;
     try {
       await invoke("chat_answer", { id: ask.id, input: ask.input, allow });
       ask.outcome ??= allow ? ALLOWED : DENIED;
       // The buttons are about to disappear, and focus with them.
       focusField();
     } catch (error) {
-      fail(error);
+      fail(error, from);
     }
     answering = false;
   }
@@ -323,18 +431,8 @@
   async function stop() {
     stopping = true;
     focusField();
-    await invoke("chat_stop").catch(fail);
-  }
-
-  async function reset() {
-    await invoke("chat_reset");
-    items = [];
-    // Not left to the effect, which skips a chat that could not be read and a delete that failed before.
-    save(null);
-    live = undefined;
-    busy = stopping = confirming = false;
-    focusField();
-    loadAll();
+    const from = chatId;
+    await invoke("chat_stop").catch((error) => fail(error, from));
   }
 
   function keep() {
@@ -368,14 +466,40 @@
   <header class="row between">
     <h1>Asisten</h1>
     {#if confirming}
-      <div class="row" role="group" aria-label="Hapus percakapan ini?">
-        <button class="danger" onclick={reset}>Ya, hapus percakapan ini</button>
+      <div class="row" role="group" aria-labelledby="new-chat">
+        <span class="small muted" id="new-chat">Percakapan ini tetap tersimpan.{busy ? " Jawabannya dihentikan." : ""}</span>
+        <button disabled={!loaded} onclick={() => change()}>Ya, mulai yang baru</button>
         <button class="quiet" onclick={keep} {@attach (b) => b.focus()}>Batal</button>
       </div>
-    {:else if items.length || saveError}
-      <button onclick={() => (confirming = true)}>Percakapan baru</button>
+    {:else}
+      <div class="row">
+        <button class="quiet" aria-expanded={listing} onclick={toggleList}>Percakapan lama</button>
+        {#if items.length}<button onclick={() => (confirming = true)}>Percakapan baru</button>{/if}
+      </div>
     {/if}
   </header>
+
+  {#if chatError}<p class="alert" role="alert">{chatError}</p>{/if}
+  {#if listing}
+    <section class="panel-form" aria-label="Percakapan lama" tabindex="-1" bind:this={list}>
+      {#if chats?.length}
+        {#if busy}<p class="small muted">Membuka percakapan lain menghentikan jawaban yang sedang ditulis.</p>{/if}
+        <ul class="chats">
+          {#each chats as c (c.id)}
+            <li>
+              <button class="quiet" aria-current={c.id === chatId || undefined} disabled={!loaded} onclick={() => change(c.id)}>
+                <span>{c.title}</span>
+                <span class="small muted numeric">{c.id === chatId ? "Sedang dibuka, " : ""}{formatPastDate(iso(new Date(c.updated)))}</span>
+              </button>
+              <ConfirmButton label="Hapus" name={c.title} confirm="Ya, hapus percakapan ini" disabled={!loaded} onconfirm={() => remove(c.id)} />
+            </li>
+          {/each}
+        </ul>
+      {:else if chats}
+        <p class="muted">Belum ada percakapan. Percakapan tersimpan di sini setelah pesan pertama.</p>
+      {/if}
+    </section>
+  {/if}
 
   <div class="stack" role="log" aria-label="Percakapan" aria-busy={!!live} bind:this={log}>
     {#each items as item, i (i)}
@@ -516,6 +640,11 @@
   dt { color: var(--muted); }
   dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   dd ul { gap: 4px; padding-left: 18px; }
+  .chats { max-height: 50vh; margin: 0 -14px; padding: 4px; gap: 2px; overflow-y: auto; list-style: none; }
+  .chats li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .chats li > button:first-child { flex: 1 1 200px; display: grid; min-width: 0; padding: 7px 10px; border-radius: 10px; color: var(--text); text-align: left; }
+  .chats li > :global(button:hover:not(:disabled)) { background: var(--track); }
+  .chats button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .suggestion { border-radius: 20px; text-align: left; overflow-wrap: anywhere; }
   form { position: sticky; bottom: -40px; display: grid; gap: 6px; padding: 8px 0 20px; background: var(--bg); }
   .status { min-height: 28px; }

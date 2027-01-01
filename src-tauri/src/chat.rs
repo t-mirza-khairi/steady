@@ -659,6 +659,8 @@ fn acp_content(content: &Value) -> Vec<Value> {
 // App window
 
 struct Running {
+    /// The id of the chat that it answers.
+    chat: i64,
     process: Child,
     link: Link<ChildStdin>,
     model: String,
@@ -676,8 +678,10 @@ fn stop(running: Option<Running>) {
 }
 
 /// Sends the assistant's events to the window until its process ends or is replaced by a new chat.
-fn forward(app: AppHandle, mut id: u32, from: BufReader<ChildStdout>) {
+/// Each one goes with the id of its chat, because it can arrive after the page has opened another.
+fn forward(app: AppHandle, chat_id: i64, mut id: u32, from: BufReader<ChildStdout>) {
     let chat = app.state::<Chat>();
+    let emit = |event: Event| drop(app.emit("chat", (chat_id, event)));
     let mut error = "Asisten berhenti.".to_string();
     let mut lines = from.lines();
     while let Some(line) = lines.next() {
@@ -694,7 +698,7 @@ fn forward(app: AppHandle, mut id: u32, from: BufReader<ChildStdout>) {
         for event in events {
             match event {
                 Event::Limit { reason } => limit = Some(reason),
-                event => drop(app.emit("chat", event)),
+                event => emit(event),
             }
         }
         drop(running);
@@ -709,9 +713,9 @@ fn forward(app: AppHandle, mut id: u32, from: BufReader<ChildStdout>) {
                 // A failed write means the process is gone, which the next read reports.
                 let _ = link.take_over(&mut r.link);
                 id = process.id();
-                stop(running.replace(Running { process, link, model: ANTIGRAVITY_MODEL.into(), stopped: false }));
+                stop(running.replace(Running { chat: chat_id, process, link, model: ANTIGRAVITY_MODEL.into(), stopped: false }));
                 lines = from.lines();
-                let _ = app.emit("chat", Event::Note { text: HANDED_OVER });
+                emit(Event::Note { text: HANDED_OVER });
                 continue;
             }
             (Ok((mut process, ..)), current) => {
@@ -724,12 +728,12 @@ fn forward(app: AppHandle, mut id: u32, from: BufReader<ChildStdout>) {
             (Err(_), None) => return,
             (Err(e), Some(_)) => no_fallback(&reason, &e),
         };
-        let _ = app.emit("chat", Event::End { error: Some(failure), stopped: false });
+        emit(Event::End { error: Some(failure), stopped: false });
     }
     let mut running = chat.0.lock().unwrap();
     if running.as_ref().is_some_and(|r| r.process.id() == id) {
         stop(running.take());
-        let _ = app.emit("chat", Event::End { error: Some(error), stopped: true });
+        emit(Event::End { error: Some(error), stopped: true });
     }
 }
 
@@ -760,16 +764,20 @@ pub fn parse_models(list: &str) -> Vec<(String, String)> {
 /// Returns whether this message started a new assistant, which only knows `history`, the earlier chat as text.
 /// Another `model` than the last one gets the chat so far as text.
 #[tauri::command(async)]
-pub fn chat_send(app: AppHandle, chat: State<Chat>, text: String, files: Vec<Attachment>, model: String, history: String) -> AppResult<bool> {
+pub fn chat_send(app: AppHandle, chat: State<Chat>, chat_id: i64, text: String, files: Vec<Attachment>, model: String, history: String) -> AppResult<bool> {
     let content = content(&text, &files);
     let mut running = chat.0.lock().unwrap();
+    // Left by a message that was sent just before the page opened another chat.
+    if running.as_ref().is_some_and(|r| r.chat != chat_id) {
+        stop(running.take());
+    }
     let is_new = running.is_none();
     let mut old = None;
     if running.as_ref().is_none_or(|r| r.model != model) {
         let (process, link, from) = start(&model, WINDOW_FORMAT).map_err(|e| e.to_string())?;
         let id = process.id();
-        old = running.replace(Running { process, link, model, stopped: false });
-        std::thread::spawn(move || forward(app, id, from));
+        old = running.replace(Running { chat: chat_id, process, link, model, stopped: false });
+        std::thread::spawn(move || forward(app, chat_id, id, from));
     }
     deliver(&mut running, |r| {
         r.stopped = false;
@@ -802,29 +810,53 @@ pub fn chat_reset(chat: State<Chat>) {
     stop(chat.0.lock().unwrap().take());
 }
 
-/// The last chat, as the page saved it.
-pub fn load(root: &Path) -> AppResult<Option<String>> {
-    Ok(db::rows(&db::open(root)?, "SELECT items FROM chat", (), |r| r.get(0))?.pop())
+/// A saved chat in the list.
+#[derive(Serialize)]
+pub struct Saved {
+    pub id: i64,
+    pub title: String,
+    /// When it last changed, in UTC.
+    updated: String,
 }
 
-/// Replaces the saved chat. `None` deletes it.
-pub fn save(root: &Path, items: Option<&str>) -> AppResult<()> {
+/// The saved chats, newest first. The title is the first message, or its first file if it has no text.
+pub fn list(root: &Path) -> AppResult<Vec<Saved>> {
+    let sql = "SELECT id, updated, COALESCE((
+            SELECT COALESCE(NULLIF(json_extract(value, '$.text'), ''), json_extract(value, '$.files[0].name'))
+            FROM json_each(items) WHERE json_extract(value, '$.type') = 'user' LIMIT 1
+        ), 'Tanpa judul') FROM chats ORDER BY updated DESC, id DESC";
+    db::rows(&db::open(root)?, sql, (), |r| Ok(Saved { id: r.get(0)?, updated: r.get(1)?, title: r.get(2)? }))
+}
+
+/// One chat, as the page saved it.
+pub fn load(root: &Path, id: i64) -> AppResult<String> {
+    db::rows(&db::open(root)?, "SELECT items FROM chats WHERE id = ?1", [id], |r| r.get(0))?.pop().ok_or("Percakapan itu sudah tidak ada.".into())
+}
+
+/// Adds or replaces one chat. `None` deletes it.
+pub fn save(root: &Path, id: i64, items: Option<&str>) -> AppResult<()> {
     db::change(root, |tx| match items {
-        Some(items) => db::execute(tx, "INSERT OR REPLACE INTO chat (id, items) VALUES (1, ?1)", [items]),
-        None => db::execute(tx, "DELETE FROM chat", ()),
+        // Replacing the whole row also renews `updated`.
+        Some(items) => db::execute(tx, "INSERT OR REPLACE INTO chats (id, items) VALUES (?1, ?2)", (id, items)),
+        None => db::execute(tx, "DELETE FROM chats WHERE id = ?1", [id]),
     })
     .map(drop)
 }
 
 #[tauri::command]
-pub fn chat_load() -> AppResult<Option<String>> {
-    load(&commands::root())
+pub fn chat_list() -> AppResult<Vec<Saved>> {
+    list(&commands::root())
 }
 
-/// Not async, so saves run one at a time and in order.
 #[tauri::command]
-pub fn chat_save(items: Option<String>) -> AppResult<()> {
-    save(&commands::root(), items.as_deref())
+pub fn chat_load(id: i64) -> AppResult<String> {
+    load(&commands::root(), id)
+}
+
+/// Not async, so saves run one at a time and in order. The page picks the id, so a second save need not wait for the first.
+#[tauri::command]
+pub fn chat_save(id: i64, items: Option<String>) -> AppResult<()> {
+    save(&commands::root(), id, items.as_deref())
 }
 
 // Terminal
