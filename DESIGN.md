@@ -284,7 +284,7 @@ A change that needs approval is a `tint` panel with the action as a question, it
 The message field sits on the window's bottom edge, with the current status above it. Its rounded box grows with the text and has 20px corners and a `tint` fill. Below the text it holds a plus button for files, the model picker (maker's mark and name) and a `muted` effort picker on the left, and a round arrow button, "Kirim", on the right. Attached files are listed above the field, each with "Hapus", and at the top of the sent bubble. A small `muted` line under the list says what is left out of Word and PowerPoint files. A square icon, "Berhenti", replaces "Kirim" while the assistant answers. The disabled "Kirim" is `muted` on `track` instead of faded, so it stays readable. A small line in the sent bubble says when the assistant restarted without the content of its files, which must be attached again.
 
 ### Inputs / Fields
-`bg` fill, 1px `field-border`, 10px corners, 13px label above. Add and edit forms sit in a `tint` panel.
+`bg` fill, 1px `field-border`, 10px corners, 13px label above. macOS shows today's date or a sample time in an empty date or time field, so its label says "(belum diisi)" until it is complete, and a refused save shows a message. Add and edit forms sit in a `tint` panel.
 
 ### Messages
 Errors use a `danger-soft` box. Empty states are one sentence in `muted`.

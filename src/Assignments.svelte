@@ -28,6 +28,7 @@
   }
   async function close() {
     open = false;
+    error = "";
     await tick();
     // "Tambah tugas" is a new element after the form closes.
     (opener.isConnected ? opener : addButton)?.focus();
@@ -76,7 +77,7 @@
       <h2>{editing ? "Ubah tugas" : "Tugas baru"}</h2>
       <div class="two-columns">
         <label class="field"><span>Mata kuliah</span><input required list="courses" bind:this={courseInput} bind:value={form.course} /></label>
-        <label class="field"><span>Deadline asli</span><input type="date" required bind:value={form.real_deadline} /></label>
+        <label class="field"><span>Deadline asli{form.real_deadline ? "" : " (belum diisi)"}</span><input type="date" required oninvalid={() => (error = "Deadline asli belum diisi. Ketik tanggal, bulan, dan tahunnya.")} bind:value={form.real_deadline} /></label>
       </div>
       <datalist id="courses">{#each courses as m (m)}<option value={m}></option>{/each}</datalist>
       <label class="field"><span>Tugas</span><input required bind:value={form.name} /></label>

@@ -84,7 +84,7 @@
         </select>
       </label>
       <div class="two-columns">
-        <label class="field"><span>Jam mulai</span><input type="time" required bind:value={form.block.start} /></label>
+        <label class="field"><span>Jam mulai{form.block.start ? "" : " (belum diisi)"}</span><input type="time" required oninvalid={() => (error = "Jam mulai belum diisi. Ketik jam dan menitnya.")} bind:value={form.block.start} /></label>
         <label class="field"><span>Durasi (menit)</span><input type="number" min="5" max="720" required bind:value={form.block.minutes} /></label>
       </div>
       <label class="field"><span>Langkah pertama, 5 menit (boleh kosong)</span><input bind:value={form.block.first_step} /></label>
