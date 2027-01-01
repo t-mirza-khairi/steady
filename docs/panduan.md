@@ -26,7 +26,7 @@ Isinya diperbarui paling lambat sekitar 30 detik setelah data berubah, selama St
 
 ## Server MCP
 
-Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, kecuali membuka dan menambah file materi serta merekam dan menganalisis latihan presentasi (hanya di aplikasi) dan mengganti nama gerakan gym (hanya di MCP, termasuk lewat Asisten), dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
+Aplikasi yang sama bisa menjadi server MCP, supaya Claude dapat membaca dan mengisi data belajar. Isinya perintah yang sama dengan aplikasi, kecuali membuka, membaca, dan menambah file materi serta merekam dan menganalisis latihan presentasi (hanya di aplikasi) dan mengganti nama gerakan gym (hanya di MCP, termasuk lewat Asisten), dan jendela aplikasi tidak perlu dibuka. Setelah `npm run app`, daftarkan sekali di Claude Code:
 
 ```bash
 claude mcp add --scope user pelacak-belajar -- "/lokasi/repo/steady/Steady.app/Contents/MacOS/pelacak-belajar" --mcp
@@ -41,6 +41,8 @@ Halaman Asisten di aplikasi menjalankan `claude -p`, jadi Claude Code harus terp
 Percakapan kosong menampilkan paling banyak 4 saran pertanyaan dari data hari itu: tugas mendesak, kategori yang paling jauh di bawah target minggu ini, dan rencana yang belum tercapai hari ini, ditambah saran umum. Saran disusun tanpa memanggil model, dan klik langsung mengirimnya. Draf dan lampiran yang belum dikirim tetap ada.
 
 Tombol plus melampirkan gambar, PDF, atau file teks, paling banyak 20 MB per pesan. File hanya ikut di percakapan itu dan tidak disalin ke `~/Kuliah`. Gambar dikecilkan dan diubah ke JPEG dulu. Word dan PowerPoint harus disimpan sebagai PDF. Versi terminal tidak bisa melampirkan file.
+
+"Tanya Asisten" di samping file di Materi melampirkan file itu ke draf, dengan batas yang sama. Isinya baru dikirim setelah Kirim ditekan.
 
 Kalau limit pemakaian Claude habis, percakapan dilanjutkan Antigravity lewat `agy acp`, dan Asisten menampilkan catatan soal itu. Antigravity CLI (`agy`) harus terpasang dan sudah login (`agy login`), dan `GEMINI_API_KEY` diabaikan. Percakapan sebelumnya ikut dikirim sebagai teks, tapi dari lampiran hanya yang ada di pesan terakhir. Artinya pesan, file, dan data yang dibaca juga dikirim ke Google. Antigravity hanya mendapat tool Steady, dan perubahan data tetap minta izin. Jangan menambah aturan `allow` untuk `pelacak-belajar` atau mode `always-proceed` di pengaturan `agy`, karena keduanya bisa melewati izin itu. Claude dicoba lagi di percakapan baru.
 

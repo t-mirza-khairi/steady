@@ -2,10 +2,14 @@
 use crate::files::{create_new, file_name, folder_entries, AppResult};
 use chrono::{DateTime, Local};
 use serde::Serialize;
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const FOLDER: &str = "semester_4";
+/// The same as `MAX_BYTES` in attachment.ts.
+const MAX_ATTACHMENT: u64 = 20_000_000;
 
 #[derive(Serialize, Debug)]
 pub struct Material {
@@ -86,6 +90,15 @@ pub fn resolve(root: &Path, path: &str) -> AppResult<PathBuf> {
         return Err(format!("\"{path}\" bukan file di {FOLDER}/."));
     }
     Ok(file)
+}
+
+/// The content for the assistant page. A file over the limit is cut one byte past it, so the page refuses it without loading all of it.
+pub fn read(root: &Path, path: &str) -> AppResult<Vec<u8>> {
+    let mut content = vec![];
+    File::open(resolve(root, path)?)
+        .and_then(|f| f.take(MAX_ATTACHMENT + 1).read_to_end(&mut content))
+        .map_err(|e| format!("Tidak bisa membaca {path}: {e}"))?;
+    Ok(content)
 }
 
 /// Opens the file in its default macOS app.

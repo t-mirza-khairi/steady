@@ -3,6 +3,8 @@
   import { addMaterial, formatDate, iso, materials, labs, today, runCommand } from "./data.svelte";
   import Icon from "./Icon.svelte";
 
+  let { askAbout }: { askAbout: (path: string) => void } = $props();
+
   const DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
   let labError = $state("");
   let busy = $state(false);
@@ -83,7 +85,7 @@
   {#each filled as c (c.name)}
     <section class="stack">
       <h2>{c.name} <span class="small muted">{c.files.length} file</span></h2>
-      <ul>
+      <ul class="files">
         {#each c.files as f (f.path)}
           <li>
             <button class="quiet" disabled={busy} onclick={() => open(f.path)}>
@@ -91,6 +93,7 @@
               <span class="name">{f.name}</span>
               <span class="small muted numeric">{formatDate(iso(new Date(f.modified)), { day: "numeric", month: "short", year: "numeric" })}</span>
             </button>
+            <button class="quiet small ask" aria-label={`Tanya Asisten: ${f.name}`} onclick={() => askAbout(f.path)}>Tanya Asisten</button>
           </li>
         {/each}
       </ul>
@@ -149,6 +152,9 @@
   .empty { grid-template-columns: 1fr 1fr; gap: 2px 36px; }
   /* Rows reach 8px past the text column, so their icons line up with the headings. */
   li button { display: flex; align-items: center; gap: 14px; width: calc(100% + 16px); height: 100%; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 28px; text-align: left; }
+  .files li { display: flex; align-items: center; gap: 4px; }
+  .files button { flex: 1; min-width: 0; margin-right: 0; }
+  .files .ask { flex: none; width: auto; height: auto; margin-left: 0; margin-right: -8px; padding: 7px 14px; }
   .labs label { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .labs select { flex: none; width: 170px; }
   .name { flex: 1; min-width: 0; color: var(--text); line-height: 1.35; overflow-wrap: anywhere; }
