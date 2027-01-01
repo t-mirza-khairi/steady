@@ -1126,20 +1126,48 @@ fn chat_streams_answers() {
 }
 
 #[test]
-fn chat_is_kept_until_it_is_deleted() {
+fn chats_are_kept_until_each_is_deleted() {
     let d = copy_data();
-    // A database from before chats were kept.
     gym::set_days_target(&d, 4).unwrap();
-    rusqlite::Connection::open(d.join("data/steady.db")).unwrap().execute_batch("DROP TABLE IF EXISTS chat").unwrap();
-    assert_eq!(chat::load(&d).unwrap(), None);
-    assert_eq!(gym::week(&d, date("2027-01-20")).unwrap().target, Some(4));
+    assert!(chat::list(&d).unwrap().is_empty());
+    let titles = || chat::list(&d).unwrap().into_iter().map(|c| (c.id, c.title)).collect::<Vec<_>>();
+    let save = |id, items: Value| {
+        // The list is sorted by the millisecond.
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        chat::save(&d, id, Some(&items.to_string())).unwrap();
+    };
 
-    chat::save(&d, Some("[1]")).unwrap();
-    chat::save(&d, Some("[1,2]")).unwrap();
-    assert_eq!(chat::load(&d).unwrap().as_deref(), Some("[1,2]"));
-    chat::save(&d, None).unwrap();
-    assert_eq!(chat::load(&d).unwrap(), None);
+    let question = json!({ "type": "user", "text": "Apa itu limit?", "files": [] });
+    save(10, json!([{ "type": "note", "text": "Dilanjutkan" }, question, { "type": "user", "text": "lalu?", "files": [] }]));
+    save(20, json!([{ "type": "user", "text": "", "files": [{ "name": "modul.pdf" }] }]));
+    save(30, json!([{ "type": "note", "text": "Dilanjutkan" }]));
+    assert_eq!(titles(), [(30, "Tanpa judul".into()), (20, "modul.pdf".into()), (10, "Apa itu limit?".into())]);
+
+    // Continuing a chat moves it to the top and leaves the others alone.
+    save(10, json!([question]));
+    assert_eq!(titles().iter().map(|c| c.0).collect::<Vec<_>>(), [10, 30, 20]);
+    assert_eq!(chat::load(&d, 10).unwrap(), json!([question]).to_string());
+
+    chat::save(&d, 10, None).unwrap();
+    assert!(chat::load(&d, 10).is_err());
+    assert_eq!(titles().iter().map(|c| c.0).collect::<Vec<_>>(), [30, 20]);
     assert_eq!(gym::week(&d, date("2027-01-20")).unwrap().target, Some(4));
+}
+
+#[test]
+fn the_single_chat_of_an_older_version_joins_the_list_once() {
+    let d = copy_data();
+    gym::set_days_target(&d, 4).unwrap();
+    let old = r#"[{"type":"user","text":"halo","files":[]}]"#;
+    let db = rusqlite::Connection::open(d.join("data/steady.db")).unwrap();
+    db.execute_batch("DROP TABLE chats").unwrap();
+    db.execute("INSERT INTO chat (id, items) VALUES (1, ?1)", [old]).unwrap();
+
+    for _ in 0..2 {
+        let chats = chat::list(&d).unwrap();
+        assert_eq!(chats.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), ["halo"]);
+        assert_eq!(chat::load(&d, chats[0].id).unwrap(), old);
+    }
 }
 
 #[test]

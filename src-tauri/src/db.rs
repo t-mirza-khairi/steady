@@ -32,6 +32,13 @@ const SCHEMA: &str = "
 const ADDED: &str = "
     CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, text TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY CHECK (id = 1), items TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, updated TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), items TEXT NOT NULL);
+";
+
+/// `chat` holds the only chat of an older Steady. When it was written is unknown, so it gets the current time.
+const MOVE_CHAT: &str = "
+    INSERT INTO chats (items) SELECT items FROM chat;
+    DELETE FROM chat;
 ";
 
 /// `user_version` of the database: empty, imported while the old files are still in place, and ready.
@@ -85,6 +92,11 @@ pub fn open(root: &Path) -> AppResult<Connection> {
         return Err(format!("{FILE} dibuat oleh Steady yang lebih baru. Pasang versi terbarunya dulu."));
     }
     db.execute_batch(ADDED).map_err(failed)?;
+    if !rows(&db, "SELECT id FROM chat", (), |_| Ok(()))?.is_empty() {
+        let tx = db.transaction_with_behavior(Immediate).map_err(failed)?;
+        tx.execute_batch(MOVE_CHAT).map_err(failed)?;
+        tx.commit().map_err(failed)?;
+    }
     if let Some(f) = migrate::old_file(root) {
         return Err(format!(
             "data/{f} muncul lagi, mungkin ditulis Steady versi lama yang masih berjalan. Tutup versi lama itu, pindahkan filenya dari data/, lalu catat ulang isinya yang belum ada."

@@ -273,6 +273,8 @@ Seven round buttons of up to 30px, Monday to Sunday, below an app's name in Baha
 ### Assistant
 The owner's messages are `mint` bubbles on the right; answers are text on the page, about 65 characters wide, with paragraphs, bold text and lists nested one level. A new message shows from its start, unless the owner is reading further up.
 
+"Percakapan lama" opens a `tint` panel above the chat with the saved chats, newest first: the first message on one line, its date below in `muted`, and "Hapus" at the end. The list scrolls inside the panel. Opening a chat closes it.
+
 An empty chat shows up to four suggested questions as outlined buttons above the message field. They have 20px corners, because long ones wrap onto two lines. Each button's text is exactly what it sends.
 
 A change that needs approval is a `tint` panel with the action as a question, its consequence in `danger` when it cannot be undone, its values with one line per array item, "Izinkan" and "Tolak". Afterwards it says "Kamu izinkan", "Kamu tolak" or "Dibatalkan".
