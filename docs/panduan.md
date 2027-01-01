@@ -44,6 +44,8 @@ Tombol plus melampirkan gambar, PDF, Word (`.docx`), PowerPoint (`.pptx`), atau 
 
 "Tanya Asisten" di samping file di Materi melampirkan file itu ke draf, dengan batas yang sama. Isinya baru dikirim setelah Kirim ditekan.
 
+"Latihan soal" di sampingnya juga menulis "Latihan 5 soal dari ..." di draf. Angkanya sudah terpilih, jadi bisa langsung diganti sebelum dikirim. Asisten memberi soal satu per satu dari isi file, menjelaskan tiap jawaban, lalu merangkum hasilnya. Di akhir, Asisten menanyakan topiknya dan mencatat skornya sebagai kuis setelah diizinkan. Latihan yang dihentikan di tengah tidak dicatat, kecuali diminta. Aturan ini berupa instruksi ke model, jadi cocokkan jumlah benar dan totalnya di kartu izin.
+
 Kalau limit pemakaian Claude habis, percakapan dilanjutkan Antigravity lewat `agy acp`, dan Asisten menampilkan catatan soal itu. Antigravity CLI (`agy`) harus terpasang dan sudah login (`agy login`), dan `GEMINI_API_KEY` diabaikan. Percakapan sebelumnya ikut dikirim sebagai teks, tapi dari lampiran hanya yang ada di pesan terakhir. Artinya pesan, file, dan data yang dibaca juga dikirim ke Google. Antigravity hanya mendapat tool Steady, dan perubahan data tetap minta izin. Jangan menambah aturan `allow` untuk `pelacak-belajar` atau mode `always-proceed` di pengaturan `agy`, karena keduanya bisa melewati izin itu. Claude dicoba lagi di percakapan baru.
 
 Percakapan hilang dari layar saat aplikasi ditutup. Tombol Berhenti menghentikan jawaban tanpa menghapus ingatan percakapan. Kalau Claude Code atau Antigravity sendiri berhenti, pesan berikutnya memulai percakapan baru, dan garis pembatas menandainya.

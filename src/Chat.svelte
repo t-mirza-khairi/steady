@@ -4,7 +4,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { fits, materialFile, readAttachment, type Attachment } from "./attachment";
   import { loadAll } from "./data.svelte";
-  import { suggestions } from "./suggestions";
+  import { questionsDraft, suggestions } from "./suggestions";
   import Icon from "./Icon.svelte";
 
   type List = { start: number | null; items: { text: string; children: Block[] }[] };
@@ -198,9 +198,23 @@
     return addFiles([invoke<ArrayBuffer>("read_material", { path }).then((content) => materialFile(path, content))]);
   }
 
+  /** Attaches the file and drafts a request for practice questions about it. Sends nothing. */
+  export async function draftQuestions(path: string) {
+    const before = draft;
+    const { text, start, end } = questionsDraft(draft, path.split("/").pop()!);
+    // Before the file is read, so the number is not replaced by something typed meanwhile.
+    draft = text;
+    await tick();
+    const added = attachMaterial(path);
+    field.setSelectionRange(start, end);
+    if (!(await added) && draft === text) draft = before;
+  }
+
+  /** Returns whether every file was added. */
   async function addFiles(chosen: (File | Promise<File>)[]) {
     reading++;
     fileErrors = [];
+    let added = true;
     for (const f of chosen) {
       try {
         const file = await readAttachment(await f);
@@ -208,9 +222,11 @@
         files = [...files, file];
       } catch (error) {
         fileErrors.push(String(error));
+        added = false;
       }
     }
     reading--;
+    return added;
   }
 
   function detach(file: Attachment) {
@@ -409,7 +425,7 @@
     {/if}
     <input type="file" multiple hidden bind:this={picker} onchange={attach} />
     <div class="box">
-      <!-- Focus moves here from "Tanya Asisten", so a held Enter must not send. -->
+      <!-- Focus moves here from the buttons in Materi, so a held Enter must not send. -->
       <textarea
         rows="1" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
         onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.repeat ? e.preventDefault() : sendDraft(e))}
