@@ -28,8 +28,21 @@ _Avoid_: Log, aktivitas
 Jenis belajar: Matematika, Laporan, Teori lain, Rust, Video, dan yang ditambahkan pengguna.
 _Avoid_: Mata kuliah (satu kategori bisa memuat beberapa mata kuliah)
 
-**Masa persiapan** (di kode: `prep_day`):
-26 Desember 2026 sampai 17 Januari 2027, ketika fokus harian mengikuti rencana persiapan.
+**Kegiatan** (di kode: `Block`):
+Satu isi jadwal dengan nama, kategori, jam mulai, dan durasi. Langkah pertama dan "selesai kalau" boleh kosong.
+_Avoid_: Sesi (itu waktu yang benar-benar dipakai belajar)
+
+**Jadwal mingguan** (di kode: `Schedule.days`, dengan nama hari):
+Kegiatan yang berulang setiap minggu, per hari.
+
+**Jadwal sendiri** (di kode: `Schedule.days`, dengan tanggal):
+Kegiatan untuk satu tanggal, yang menggantikan jadwal mingguan di tanggal itu.
+
+**Libur** (di kode: `day_off`):
+Hari atau tanggal tanpa kegiatan.
+
+**Masa persiapan** (di kode: `prep_start`, `prep_end`):
+26 Desember 2026 sampai 17 Januari 2027. Setiap tanggalnya punya jadwal sendiri, diimpor dari rencana persiapan.
 
 **Minggu minimum** (di kode: `is_minimum_week`):
 Minggu berantakan yang memakai versi minimum dan target lebih kecil, dipilih lewat evaluasi minggu sebelumnya.

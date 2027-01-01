@@ -374,9 +374,9 @@ fn plan_and_targets() {
     let d = copy_data();
     let h = plan::today(&d, date("2026-12-26")).unwrap();
     assert_eq!(h.first_step.as_deref(), Some("Atur blokir aplikasi di HP"));
-    assert_eq!(h.blocks[0].category, Some("Teori lain"));
+    assert_eq!(h.blocks[0].category.as_deref(), Some("Teori lain"));
     assert!(plan::today(&d, date("2026-12-31")).unwrap().day_off);
-    assert_eq!(plan::today(&d, date("2027-01-17")).unwrap().blocks[0].category, Some("Rust"));
+    assert_eq!(plan::today(&d, date("2027-01-17")).unwrap().blocks[0].category.as_deref(), Some("Rust"));
     let h = plan::today(&d, date("2027-01-18")).unwrap();
     assert_eq!((h.day, h.blocks[0].minutes, h.blocks[1].minutes), ("Senin", 90, 60));
 
@@ -392,47 +392,147 @@ fn plan_and_targets() {
     assert_eq!(plan::diagnostic_topics(&d).unwrap().iter().map(|t| t.total).sum::<u32>(), 20);
 }
 
+/// `name HH:MM minutes category` per block.
+fn blocks_on(d: &Path, day: &str) -> Vec<String> {
+    let line = |b: plan::Block| format!("{} {} {} {}", b.name, b.start.format("%H:%M"), b.minutes, b.category.as_deref().unwrap_or("-"));
+    plan::day_blocks(d, date(day)).unwrap().into_iter().map(line).collect()
+}
+
 #[test]
-fn start_time_follows_the_readme() {
+fn the_markdown_schedule_is_imported_once() {
     let d = copy_data();
-    let sample = fs::read_to_string(d.join("README.md")).unwrap();
-    let set = |weekdays: &str, sunday: &str| {
-        let text = sample.replace("Senin-Sabtu 19.00-21.30", weekdays).replace("09.00-13.00 Rust", sunday);
-        fs::write(d.join("README.md"), text).unwrap();
-    };
-    let start = |day: &str| plan::today(&d, date(day)).map(|h| h.start.map(|t| t.to_string()));
-    let at = |t: &str| Ok(Some(t.to_string()));
+    let readme = fs::read_to_string(d.join("README.md")).unwrap();
+    let prep = fs::read_to_string(d.join("rencana-persiapan.md")).unwrap();
+    assert_eq!(blocks_on(&d, "2027-01-18"), ["Matematika 19:00 90 Matematika", "Laporan 20:30 60 Laporan"]);
+    assert_eq!(blocks_on(&d, "2027-01-22")[2], "Susun alur video 21:00 30 Video");
+    assert_eq!(blocks_on(&d, "2027-01-23"), ["Rekam video 19:00 30 Video", "Cadangan laporan 19:30 100 -", "Evaluasi 21:10 20 -"]);
+    assert_eq!(blocks_on(&d, "2027-01-24"), ["Rust 09:00 240 Rust"]);
+    // The prep plan is kept per date, with the whole focus as its name.
+    assert_eq!(blocks_on(&d, "2027-01-02"), ["Bilangan kompleks, video 1 (alur) 19:00 90 Matematika"]);
+    assert_eq!(blocks_on(&d, "2027-01-03"), ["Rust 2: struct, enum, match 09:00 240 Rust"]);
+    assert!(blocks_on(&d, "2026-12-31").is_empty());
+    let b = plan::day_blocks(&d, date("2027-01-02")).unwrap().remove(0);
+    assert_eq!((b.first_step.as_deref(), b.done_when.as_deref()), (Some("Gambar 3+4i di bidang kompleks"), Some("8 soal, video 3 menit, evaluasi")));
 
-    set("Senin-Sabtu 20.15-22.45", "08.30-12.30 Rust");
-    assert_eq!(start("2027-01-02"), at("20:15:00")); // prep plan
-    assert_eq!(start("2027-01-03"), at("08:30:00"));
-    assert_eq!(start("2027-01-18"), at("20:15:00")); // weekly schedule
-    assert_eq!(start("2027-01-24"), at("08:30:00"));
-    assert_eq!(start("2026-12-31"), Ok(None)); // day off
-    // The notification uses the same time.
-    let take = |s: &str| reminder::take_start(&d, s.parse().unwrap()).unwrap();
-    assert_eq!(take("2027-01-18T20:14:00"), None);
-    assert!(take("2027-01-18T20:15:00").is_some());
-    assert_eq!(take("2027-01-24T08:29:00"), None);
-    assert!(take("2027-01-24T08:30:00").is_some());
+    // The files are left as they were, and no longer matter.
+    assert_eq!(fs::read_to_string(d.join("README.md")).unwrap(), readme);
+    assert_eq!(fs::read_to_string(d.join("rencana-persiapan.md")).unwrap(), prep);
+    fs::write(d.join("README.md"), readme.replace("Matematika 90 menit", "Rust 30 menit")).unwrap();
+    fs::remove_file(d.join("rencana-persiapan.md")).unwrap();
+    assert_eq!(blocks_on(&d, "2027-01-18"), ["Matematika 19:00 90 Matematika", "Laporan 20:30 60 Laporan"]);
+    assert!(!blocks_on(&d, "2027-01-04").is_empty());
+}
 
-    for broken in ["Senin-Sabtu malam", "Senin-Sabtu 20.75-22.30", "Senin-Sabtu 25.00-26.00"] {
-        set(broken, "08.75-12.30 Rust");
-        assert!(start("2027-01-18").unwrap_err().contains("jam mulai belajar tidak terbaca"), "{broken}");
-        assert!(start("2027-01-03").unwrap_err().contains("jam mulai belajar tidak terbaca"));
-        assert_eq!(start("2026-12-31"), Ok(None)); // no start time needed
+#[test]
+fn a_schedule_that_cannot_be_read_is_not_imported() {
+    for (file, old, new, problem) in [
+        ("README.md", "Senin-Sabtu 19.00-21.30", "Senin-Sabtu malam", "jam mulai"),
+        ("README.md", "Senin-Sabtu 19.00-21.30", "Senin-Sabtu 20.75-22.30", "jam mulai"),
+        ("README.md", "09.00-13.00 Rust", "08.75-12.30 Rust", "Minggu"),
+        ("README.md", "| Selasa |", "| Slasa |", "Selasa"),
+        ("README.md", "Laporan 90 menit, teori lain 60 menit", "Laporan 90 menit, teori lain 60 mnt", "teori lain 60 mnt"),
+        ("rencana-persiapan.md", "| 2027-01-09 |", "| 9 Januari |", "2027-01-09"),
+        ("rencana-persiapan.md", "| Turunan |", "| Turunan | lebih |", "2026-12-30"),
+    ] {
+        let d = copy_data();
+        let text = fs::read_to_string(d.join(file)).unwrap();
+        fs::write(d.join(file), text.replace(old, new)).unwrap();
+        for day in ["2027-01-04", "2027-01-18"] {
+            let e = plan::day_blocks(&d, date(day)).unwrap_err();
+            assert!(e.contains(file) && e.contains(problem), "{new}: {e}");
+        }
+        assert!(plan::today(&d, date("2027-01-18")).is_err());
+        // The other records still work.
+        assert!(gym::set_days_target(&d, 3).is_ok());
+        // Once repaired, everything comes along.
+        fs::write(d.join(file), text).unwrap();
+        assert_eq!(plan::weekly_target(&d, date("2027-01-18")).unwrap().values().sum::<u32>(), 1020);
     }
+}
 
-    // Without blocks, neither the screen nor the notification needs a time.
-    set("Senin-Sabtu malam", "Libur");
-    assert_eq!(start("2027-01-24"), Ok(None));
-    assert_eq!(reminder::take_start(&d, "2027-01-24T10:00:00".parse().unwrap()), Ok(None));
+fn block(name: &str, start: &str, minutes: u32) -> Value {
+    json!({ "name": name, "category": "Laporan", "start": start, "minutes": minutes, "first_step": null, "done_when": "" })
+}
+
+/// Saves on top of the newest revision, with the JSON that the page and the assistant send.
+fn change_schedule(d: &Path, changes: Value) -> Result<(), String> {
+    plan::save(d, plan::schedule(d)?.revision, serde_json::from_value(changes).unwrap())
+}
+
+#[test]
+fn a_date_is_changed_without_the_weekly_schedule() {
+    let d = copy_data();
+    // Wednesday, with an added category and out of order.
+    add_category(&d, "SQL").unwrap();
+    let mut sql = block("  Query   JOIN ", "18:00", 45);
+    sql["category"] = "SQL".into();
+    sql["first_step"] = " Buka editor ".into();
+    change_schedule(&d, json!([{ "day": "2027-01-20", "blocks": [block("Laporan 1", "20:00", 60), sql] }])).unwrap();
+    assert_eq!(blocks_on(&d, "2027-01-20"), ["Query JOIN 18:00 45 SQL", "Laporan 1 20:00 60 Laporan"]);
+    assert_eq!(blocks_on(&d, "2027-01-27"), ["Matematika 19:00 90 Matematika", "Laporan 20:30 60 Laporan"]);
+    let h = plan::today(&d, date("2027-01-20")).unwrap();
+    assert_eq!((h.focus.as_str(), h.first_step.as_deref(), h.start.unwrap().to_string().as_str()), ("Query JOIN, Laporan 1", Some("Buka editor"), "18:00:00"));
+    assert_eq!(h.blocks[1].done_when, None);
+    let t = plan::weekly_target(&d, date("2027-01-18")).unwrap();
+    assert_eq!((t["SQL"], t["Matematika"]), (45, 150));
+    // A category in the schedule has to stay.
+    assert!(delete_category(&d, "SQL").unwrap_err().contains("jadwal"));
+
+    // The weekly schedule changes every Wednesday but that one, and a date can be a day off.
+    change_schedule(&d, json!([{ "day": "Rabu", "blocks": [block("Laporan", "19:00", 30)] }, { "day": "2027-01-21", "blocks": [] }])).unwrap();
+    assert_eq!(blocks_on(&d, "2027-01-20").len(), 2);
+    assert_eq!(blocks_on(&d, "2027-01-27"), ["Laporan 19:00 30 Laporan"]);
+    assert!(plan::today(&d, date("2027-01-21")).unwrap().day_off);
+    assert!(!plan::today(&d, date("2027-01-28")).unwrap().day_off);
+
+    // Without blocks of its own, the date follows the week again.
+    change_schedule(&d, json!([{ "day": "2027-01-20", "blocks": null }])).unwrap();
+    assert_eq!(blocks_on(&d, "2027-01-20"), ["Laporan 19:00 30 Laporan"]);
+    delete_category(&d, "SQL").unwrap();
+}
+
+#[test]
+fn schedule_changes_are_checked_and_saved_together() {
+    let d = copy_data();
+    let good = json!({ "day": "Senin", "blocks": [block("Laporan", "19:00", 60)] });
+    let day = |blocks: Value| json!({ "day": "2027-01-20", "blocks": blocks });
+    let mut unknown = block("X", "19:00", 60);
+    unknown["category"] = "Lain".into();
+    for (bad, problem) in [
+        (day(json!([block("A", "19:00", 90), block("B", "20:29", 30)])), "A 19.00-20.30 dan B 20.29-20.59"),
+        (day(json!([block("A", "19:00", 0)])), "5 sampai 720 menit"),
+        (day(json!([block("A", "06:00", 721)])), "5 sampai 720 menit"),
+        (day(json!([block("A", "23:00", 61)])), "tengah malam"),
+        (day(json!([block(" ", "19:00", 60)])), "nama"),
+        (day(json!([unknown])), "Lain"),
+        (json!({ "day": "Besok", "blocks": [] }), "Besok"),
+        (json!({ "day": "Selasa", "blocks": null }), "Selasa"),
+        (good.clone(), "dua kali"),
+    ] {
+        let e = change_schedule(&d, json!([good, bad])).unwrap_err();
+        assert!(e.contains(problem), "{e}");
+        assert_eq!(blocks_on(&d, "2027-01-18").len(), 2, "{problem}");
+    }
+    assert!(change_schedule(&d, json!([])).is_err());
+
+    // Blocks may touch, and may end at midnight.
+    change_schedule(&d, json!([day(json!([block("A", "21:00", 60), block("B", "22:00", 120)]))])).unwrap();
+    // A page that was read before that change cannot undo it.
+    let old = plan::schedule(&d).unwrap().revision - 1;
+    let changes = serde_json::from_value(json!([good])).unwrap();
+    assert!(plan::save(&d, old, changes).unwrap_err().contains("sudah berubah"));
+    assert_eq!(blocks_on(&d, "2027-01-18").len(), 2);
+}
+
+#[test]
+fn a_minimum_week_keeps_no_schedule() {
+    let d = copy_data();
     review::save(&d, date("2027-01-23"), &review::ReviewForm { minimum: true, ..Default::default() }).unwrap();
-    assert_eq!(start("2027-01-25"), Ok(None));
-
-    // A wrong end time does not drop the block.
-    set("Senin-Sabtu 20.00-22.30", "09.00-12.75 Rust, Video 60 menit");
-    assert_eq!(plan::day_blocks(&d, date("2027-01-24")).unwrap().len(), 2);
+    change_schedule(&d, json!([{ "day": "2027-01-25", "blocks": [block("Laporan", "19:00", 60)] }])).unwrap();
+    assert!(plan::day_blocks(&d, date("2027-01-25")).unwrap().is_empty());
+    assert_eq!(plan::today(&d, date("2027-01-25")).unwrap().start, None);
+    assert_eq!(reminder::take_start(&d, "2027-01-25T20:00:00".parse().unwrap()), Ok(None));
+    assert_eq!(plan::weekly_target(&d, date("2027-01-25")).unwrap().into_iter().collect::<Vec<_>>(), [("Matematika".to_string(), 50)]);
 }
 
 #[test]
@@ -916,8 +1016,9 @@ fn reminds_when_studying_starts() {
     assert_eq!(take("2027-01-24T08:59:00"), None);
     assert_eq!(take("2027-01-24T09:00:00").unwrap(), "Rust 240 menit.");
     assert_eq!(take("2026-12-31T19:00:00"), None); // day off
-    let readme = fs::read_to_string(d.join("README.md")).unwrap();
-    fs::write(d.join("README.md"), readme.replace("Senin-Sabtu 19.00", "Senin-Sabtu 20.00")).unwrap();
+    for day in ["Kamis", "Jumat"] {
+        change_schedule(&d, json!([{ "day": day, "blocks": [block("Laporan", "20:00", 90)] }])).unwrap();
+    }
     assert_eq!(take("2027-01-21T19:59:00"), None);
     assert!(take("2027-01-21T20:00:00").is_some());
     // Already studying.
@@ -1014,9 +1115,39 @@ fn mcp_answers_and_reports_errors() {
 
     let days: Value = serde_json::from_str(&call("week_plan", json!({})).1).unwrap();
     for day in days.as_array().unwrap() {
-        let start = if day["blocks"] == json!([]) { Value::Null } else { plan::study_start(&d, date(day["date"].as_str().unwrap())).unwrap().to_string().into() };
-        assert_eq!(day["start"], start);
+        assert_eq!(day["start"], day["blocks"][0]["start"]);
     }
+
+    // "Pindahkan Integral ke Sabtu jam 9", as the assistant asks for it: both dates in one change.
+    let schedule = || serde_json::from_str::<Value>(&call("list_schedule", json!({})).1).unwrap();
+    let mut saturday = schedule()["days"]["2027-01-02"].clone();
+    let mut integral = schedule()["days"]["2027-01-01"][0].clone();
+    integral["start"] = "09:00".into();
+    saturday.as_array_mut().unwrap().insert(0, integral);
+    let change = json!({ "revision": schedule()["revision"], "changes": [{ "day": "2027-01-01", "blocks": [] }, { "day": "2027-01-02", "blocks": saturday }] });
+    let card = permission_card("save_schedule", change.clone());
+    for line in [
+        "  Jadwal sekarang:\n    \"Hanya Jumat 2027-01-01, 19.00-20.30 (90 menit): Integral, Matematika. Langkah pertama: Kerjakan satu integral polinomial. Selesai kalau: 10 soal latihan\"\n",
+        "  Menjadi:\n    \"Hanya Jumat 2027-01-01: libur\"\n    \"Hanya Sabtu 2027-01-02, 09.00-10.30 (90 menit): Integral, Matematika.",
+        "    \"Hanya Sabtu 2027-01-02, 19.00-20.30 (90 menit): Bilangan kompleks, video 1 (alur), Matematika.",
+    ] {
+        assert!(card.contains(line), "{card}");
+    }
+    assert_eq!(blocks_on(&d, "2027-01-01").len(), 1, "the card alone changes nothing");
+    assert_eq!(call("save_schedule", change.clone()), (false, "Berhasil.".into()));
+    assert_eq!((blocks_on(&d, "2027-01-01").len(), blocks_on(&d, "2027-01-02").len()), (0, 2));
+    assert!(call("save_schedule", change).0, "based on an older revision");
+
+    // The card tells a weekday from a date, and where a date without its own schedule gets it.
+    let card = |changes: Value| permission_card("save_schedule", json!({ "revision": 1, "changes": changes }));
+    let weekly = card(json!([{ "day": "Kamis", "blocks": [block("Laporan", "19:00", 60)] }]));
+    assert!(weekly.contains("\"Setiap Kamis, 19.00-20.00 (60 menit): Laporan, Laporan\""), "{weekly}");
+    let single = card(json!([{ "day": "2027-01-21", "blocks": [] }]));
+    assert!(single.contains("\"Kamis 2027-01-21 dari jadwal mingguan, 19.00-20.30 (90 menit): Laporan, Laporan\""), "{single}");
+    let back = card(json!([{ "day": "2027-01-02", "blocks": null }]));
+    assert!(back.contains("\"Hanya Sabtu 2027-01-02: kembali ke jadwal mingguan\""), "{back}");
+    // A value the lines have no place for must not be hidden.
+    assert!(card(json!([{ "day": "Kamis", "blocks": [], "note": "susulan" }])).contains("susulan"));
 
     // The permission card shows the record behind an id.
     log_sets(&d, "2027-01-20", "Bench press", 42.5, 8, 1);

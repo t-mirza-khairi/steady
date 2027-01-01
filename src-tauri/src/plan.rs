@@ -1,23 +1,40 @@
-//! Daily focus and weekly targets, read from rencana-persiapan.md and README.md.
-use crate::files::{read, AppResult};
+//! The schedule in the database: one list of blocks per weekday, and one per date that has its own.
+//! Also what is still read from Markdown: the README's minimum version and the diagnostic test's topics.
 use crate::assignments::cells;
-use chrono::{Datelike, Days, NaiveDate, NaiveTime};
-use serde::Serialize;
-use std::collections::BTreeMap;
+use crate::files::{read, AppResult};
+use crate::{db, migrate, records};
+use chrono::{Datelike, Days, NaiveDate, NaiveTime, Timelike};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 pub const DAYS: [&str; 7] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
+
+/// The weekly schedule does not apply before this date.
+pub fn prep_start() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, 12, 26).unwrap()
+}
 
 pub fn prep_end() -> NaiveDate {
     NaiveDate::from_ymd_opt(2027, 1, 17).unwrap()
 }
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
+pub fn weekday(t: NaiveDate) -> &'static str {
+    DAYS[t.weekday().num_days_from_monday() as usize]
+}
+
+/// One planned activity. Unknown fields are refused, so the permission card never leaves one out.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Block {
     pub name: String,
-    pub minutes: u32,
     /// `None` = not part of the target (weekly review and spare report time).
-    pub category: Option<&'static str>,
+    pub category: Option<String>,
+    pub start: NaiveTime,
+    pub minutes: u32,
+    pub first_step: Option<String>,
+    pub done_when: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -27,92 +44,153 @@ pub struct Today {
     pub focus: String,
     pub day_off: bool,
     pub first_step: Option<String>,
-    pub done_when: Option<String>,
     pub blocks: Vec<Block>,
     pub start: Option<NaiveTime>,
     /// The README's minimum version, when this week is marked as minimum.
     pub minimum: Option<Vec<String>>,
 }
 
-pub fn category(name: &str) -> Option<&'static str> {
-    let n = name.to_lowercase();
-    let words: Vec<_> = n.split(|c: char| !c.is_alphanumeric()).collect();
-    let has = |list: &[&str]| list.iter().any(|d| words.contains(d));
-    if has(&["cadangan", "evaluasi"]) {
-        None
-    } else if has(&["rust"]) {
-        Some("Rust")
-    } else if has(&["laporan"]) {
-        Some("Laporan")
-    } else if has(&["video"]) {
-        Some("Video")
-    } else if has(&[
-        "matematika", "tes", "diagnostik", "aljabar", "trigonometri", "turunan", "integral", "kompleks", "vektor",
-        "matriks", "numerik", "sinyal",
-    ]) {
-        Some("Matematika")
-    } else {
-        Some("Teori lain")
+/// Blocks per day, in order of time. The key is a weekday or a date, and a date replaces its weekday. No blocks = a day off.
+#[derive(Serialize, Debug)]
+pub struct Schedule {
+    /// Goes up with every change. Sent back when saving, so an outdated page cannot undo another change.
+    pub revision: i64,
+    pub days: BTreeMap<String, Vec<Block>>,
+}
+
+impl Schedule {
+    pub fn blocks(&self, t: NaiveDate) -> &[Block] {
+        let weekly = || self.days.get(weekday(t)).filter(|_| t >= prep_start());
+        self.days.get(&t.to_string()).or_else(weekly).map_or(&[], Vec::as_slice)
     }
 }
 
-fn table_rows(text: &str) -> impl Iterator<Item = Vec<String>> + '_ {
-    text.lines().filter(|b| b.trim_start().starts_with('|')).map(cells)
+/// `None` until the Markdown files are imported.
+fn revision(db: &Connection) -> AppResult<Option<i64>> {
+    Ok(db::rows(db, "SELECT revision FROM schedule", (), |r| r.get(0))?.pop())
 }
 
-struct PrepDay {
-    focus: String,
-    first_step: String,
-    done_when: String,
+/// Replaces a whole day. `blocks` is `null` to let a date follow the weekly schedule again.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DayChange {
+    pub day: String,
+    pub blocks: Option<Vec<Block>>,
 }
 
-fn prep_day(root: &Path, t: NaiveDate) -> AppResult<PrepDay> {
-    let text = read(&root.join("rencana-persiapan.md"))?;
-    let iso = t.to_string();
-    let b = table_rows(&text)
-        .find(|b| b[0] == iso)
-        .ok_or(format!("rencana-persiapan.md: tidak ada baris untuk {iso}."))?;
-    match <[String; 5]>::try_from(b) {
-        Ok([_, _, focus, first_step, done_when]) => Ok(PrepDay { focus, first_step, done_when }),
-        Err(b) => Err(format!("rencana-persiapan.md {iso}: jumlah kolom {} seharusnya 5.", b.len())),
-    }
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn clock_minutes(t: &str) -> Option<u32> {
-    let (h, m) = t.split_once('.')?;
-    Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)
+pub fn minute(t: NaiveTime) -> u32 {
+    t.hour() * 60 + t.minute()
 }
 
-/// "Matematika 90 menit" or "09.00-13.00 Rust".
-fn parse_block(text: &str) -> Option<Block> {
-    let words: Vec<_> = text.split_whitespace().collect();
-    let (name, minutes) = match words.as_slice() {
-        [name @ .., n, "menit"] => (name, n.parse().ok()?),
-        [range, name @ ..] => {
-            let (a, b) = range.split_once('-')?;
-            (name, clock_minutes(b)?.checked_sub(clock_minutes(a)?)?)
+/// "09.00-10.30"
+fn hours(b: &Block) -> String {
+    let end = minute(b.start) + b.minutes;
+    format!("{}-{:02}.{:02}", b.start.format("%H.%M"), end / 60, end % 60)
+}
+
+/// The blocks in order of time and without stray spaces, or why they cannot be a day's schedule.
+fn check_blocks(tx: &Connection, day: &str, blocks: &[Block]) -> AppResult<Vec<Block>> {
+    let mut blocks = blocks.to_vec();
+    for b in &mut blocks {
+        b.name = one_line(&b.name);
+        b.start = b.start.with_second(0).unwrap();
+        for text in [&mut b.first_step, &mut b.done_when] {
+            *text = text.as_deref().map(one_line).filter(|t| !t.is_empty());
         }
-        _ => return None,
-    };
-    let name = name.join(" ");
-    let category = category(&name);
-    let mut chars = name.chars();
-    let name = chars.next()?.to_uppercase().chain(chars).collect();
-    Some(Block { name, minutes, category })
+        if b.name.is_empty() {
+            return Err(format!("Jadwal {day}: isi nama kegiatannya."));
+        }
+        if !(5..=720).contains(&b.minutes) {
+            return Err(format!("Jadwal {day}: durasi {} harus 5 sampai 720 menit, bukan {}.", b.name, b.minutes));
+        }
+        if minute(b.start) + b.minutes > 24 * 60 {
+            return Err(format!("Jadwal {day}: {} {} melewati tengah malam.", b.name, hours(b)));
+        }
+        if let Some(category) = &b.category {
+            records::check_category(tx, category)?;
+        }
+    }
+    blocks.sort_by_key(|b| b.start);
+    for pair in blocks.windows(2) {
+        if minute(pair[0].start) + pair[0].minutes > minute(pair[1].start) {
+            return Err(format!("Jadwal {day} bertabrakan: {} {} dan {} {}.", pair[0].name, hours(&pair[0]), pair[1].name, hours(&pair[1])));
+        }
+    }
+    Ok(blocks)
 }
 
-fn schedule(root: &Path, t: NaiveDate) -> AppResult<(String, Vec<Block>)> {
-    let text = read(&root.join("README.md"))?;
-    let day = DAYS[t.weekday().num_days_from_monday() as usize];
-    let content = table_rows(&text)
-        .find(|b| b.len() == 2 && b[0] == day)
-        .ok_or(format!("README.md: jadwal hari {day} tidak ditemukan."))?
-        .remove(1);
-    let blocks: Vec<_> = content.split(',').filter_map(parse_block).collect();
-    if blocks.is_empty() && !content.to_lowercase().contains("libur") {
-        return Err(format!("README.md: jadwal {day} \"{content}\" tidak terbaca."));
+fn write_day(tx: &Connection, day: &str, blocks: Option<&[Block]>) -> AppResult<()> {
+    db::execute(tx, "DELETE FROM schedule_days WHERE day = ?1", [day])?;
+    let Some(blocks) = blocks else { return Ok(()) };
+    db::execute(tx, "INSERT INTO schedule_days (day) VALUES (?1)", [day])?;
+    let sql = "INSERT INTO schedule_blocks (day, start, minutes, name, category, first_step, done_when) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+    for b in check_blocks(tx, day, blocks)? {
+        db::execute(tx, sql, (day, b.start, b.minutes, b.name, b.category, b.first_step, b.done_when))?;
     }
-    Ok((content, blocks))
+    Ok(())
+}
+
+/// Saves every change or none. `revision` is the one the changes are based on.
+pub fn save(root: &Path, revision: i64, changes: Vec<DayChange>) -> AppResult<()> {
+    if changes.is_empty() {
+        return Err("Belum ada hari yang diubah.".into());
+    }
+    schedule(root)?; // imports the Markdown files first
+    db::change(root, |tx| {
+        if self::revision(tx)? != Some(revision) {
+            return Err("Jadwal sudah berubah sejak dibuka. Buka lagi jadwalnya, lalu ulangi perubahannya.".into());
+        }
+        let mut seen = HashSet::new();
+        for c in &changes {
+            let date = c.day.parse::<NaiveDate>().ok();
+            if date.is_none() && !DAYS.contains(&c.day.as_str()) {
+                return Err(format!("Hari \"{}\" tidak dikenal.", c.day));
+            }
+            if date.is_none() && c.blocks.is_none() {
+                return Err(format!("Jadwal {} tidak bisa dikosongkan begitu saja. Tandai libur kalau tidak ada kegiatan.", c.day));
+            }
+            let day = date.map_or(c.day.clone(), |t| t.to_string());
+            write_day(tx, &day, c.blocks.as_deref())?;
+            if !seen.insert(day) {
+                return Err(format!("{} disebut dua kali.", c.day));
+            }
+        }
+        db::execute(tx, "UPDATE schedule SET revision = revision + 1", ()).map(drop)
+    })
+}
+
+/// The first call imports the Markdown files. If one cannot be read, nothing is imported and the next call tries again.
+pub fn schedule(root: &Path) -> AppResult<Schedule> {
+    let db = db::open(root)?;
+    if revision(&db)?.is_none() {
+        let failed = |e| format!("Jadwal belum dipindah ke Steady. {e} Perbaiki filenya dulu.");
+        let days = migrate::markdown_schedule(root).map_err(failed)?;
+        db::change(root, |tx| {
+            if revision(tx)?.is_some() {
+                return Ok(()); // imported by another process while this one waited
+            }
+            db::execute(tx, "INSERT INTO schedule (id, revision) VALUES (1, 1)", ())?;
+            days.iter().try_for_each(|(day, blocks)| write_day(tx, day, Some(blocks))).map_err(failed)
+        })?;
+    }
+    // Read first: if a change lands in between, saving with this revision is refused.
+    let revision = revision(&db)?.unwrap_or_default();
+    let mut days: BTreeMap<String, Vec<Block>> = db::rows(&db, "SELECT day FROM schedule_days", (), |r| Ok((r.get(0)?, vec![])))?.into_iter().collect();
+    let sql = "SELECT day, name, category, start, minutes, first_step, done_when FROM schedule_blocks ORDER BY day, start";
+    for (day, block) in db::rows(&db, sql, (), |r| {
+        Ok((r.get::<_, String>(0)?, Block { name: r.get(1)?, category: r.get(2)?, start: r.get(3)?, minutes: r.get(4)?, first_step: r.get(5)?, done_when: r.get(6)? }))
+    })? {
+        days.entry(day).or_default().push(block);
+    }
+    Ok(Schedule { revision, days })
+}
+
+pub fn table_rows(text: &str) -> impl Iterator<Item = Vec<String>> + '_ {
+    text.lines().filter(|b| b.trim_start().starts_with('|')).map(cells)
 }
 
 fn minimum_version(root: &Path) -> AppResult<Vec<String>> {
@@ -132,65 +210,55 @@ fn minimum_version(root: &Path) -> AppResult<Vec<String>> {
 
 pub fn today(root: &Path, t: NaiveDate) -> AppResult<Today> {
     let minimum = crate::review::is_minimum_week(root, t)?.then(|| minimum_version(root)).transpose()?;
-    let day = DAYS[t.weekday().num_days_from_monday() as usize];
-    if t <= prep_end() {
-        let p = prep_day(root, t)?;
-        let day_off = p.focus.eq_ignore_ascii_case("libur");
-        let non_empty = |s: String| (s != "-" && !s.is_empty()).then_some(s);
-        return Ok(Today {
-            date: t,
-            day,
-            start: blocks_start(root, t)?,
-            blocks: prep_block(&p.focus, t).into_iter().collect(),
-            focus: p.focus,
-            day_off,
-            first_step: non_empty(p.first_step),
-            done_when: non_empty(p.done_when),
-            minimum,
-        });
-    }
-    let (focus, blocks) = schedule(root, t)?;
-    let start = blocks_start(root, t)?;
-    Ok(Today { date: t, day, focus, day_off: blocks.is_empty(), first_step: None, done_when: None, blocks, start, minimum })
+    let blocks = schedule(root)?.blocks(t).to_vec();
+    let names: Vec<_> = blocks.iter().map(|b| b.name.as_str()).collect();
+    Ok(Today {
+        date: t,
+        day: weekday(t),
+        focus: if blocks.is_empty() { "Libur".into() } else { names.join(", ") },
+        day_off: blocks.is_empty(),
+        first_step: blocks.iter().find_map(|b| b.first_step.clone()),
+        // A minimum week has no schedule, so nothing starts at a set time.
+        start: blocks.first().filter(|_| minimum.is_none()).map(|b| b.start),
+        blocks,
+        minimum,
+    })
 }
 
-/// Prep plan: 4 hours on Sunday, 90 minutes on other days, all for that day's first focus.
-fn prep_block(focus: &str, t: NaiveDate) -> Option<Block> {
-    if focus.eq_ignore_ascii_case("libur") {
-        return None;
-    }
-    let main = focus.split(',').next().unwrap_or(focus);
-    let minutes = if t.weekday() == chrono::Weekday::Sun { 240 } else { 90 };
-    Some(Block { name: main.into(), minutes, category: category(main) })
-}
-
-/// When studying starts: "Senin-Sabtu 20.00-22.30, ..." in README.md, or the Sunday row of its schedule.
-pub fn study_start(root: &Path, t: NaiveDate) -> AppResult<NaiveTime> {
-    let text = read(&root.join("README.md"))?;
-    let range = if t.weekday() == chrono::Weekday::Sun {
-        table_rows(&text).find(|b| b.len() == 2 && b[0] == "Minggu").map(|mut b| b.remove(1))
-    } else {
-        text.lines().find_map(|b| b.strip_prefix("Senin-Sabtu ")).map(String::from)
+/// One line per block for the permission card: what the changed days hold now, and what they would hold.
+pub fn describe(root: &Path, changes: &[DayChange]) -> AppResult<[Vec<String>; 2]> {
+    let lines = |label: &str, blocks: &[Block]| {
+        if blocks.is_empty() {
+            return vec![format!("{label}: libur")];
+        }
+        let line = |b: &Block| {
+            let extra = |name: &str, text: &Option<String>| text.as_deref().filter(|t| !t.trim().is_empty()).map_or(String::new(), |t| format!(". {name}: {t}"));
+            let category = b.category.as_deref().unwrap_or("tanpa kategori");
+            format!("{label}, {} ({} menit): {}, {category}{}{}", hours(b), b.minutes, b.name, extra("Langkah pertama", &b.first_step), extra("Selesai kalau", &b.done_when))
+        };
+        blocks.iter().map(line).collect()
     };
-    range
-        .and_then(|r| NaiveTime::parse_from_str(r.split_once('-')?.0, "%H.%M").ok())
-        .ok_or("README.md: jam mulai belajar tidak terbaca.".into())
-}
-
-/// When a day's blocks start. `None` without blocks, so a day off or minimum week never needs the time.
-pub fn blocks_start(root: &Path, t: NaiveDate) -> AppResult<Option<NaiveTime>> {
-    (!day_blocks(root, t)?.is_empty()).then(|| study_start(root, t)).transpose()
-}
-
-/// One day's planned blocks. Empty before the plan starts and in a minimum week, which has no schedule.
-pub fn day_blocks(root: &Path, t: NaiveDate) -> AppResult<Vec<Block>> {
-    if t < NaiveDate::from_ymd_opt(2026, 12, 26).unwrap() || crate::review::is_minimum_week(root, t)? {
-        Ok(vec![])
-    } else if t <= prep_end() {
-        Ok(prep_block(&prep_day(root, t)?.focus, t).into_iter().collect())
-    } else {
-        Ok(schedule(root, t)?.1)
+    let schedule = schedule(root)?;
+    let (mut now, mut then) = (vec![], vec![]);
+    for c in changes {
+        let date = c.day.parse::<NaiveDate>().ok();
+        let label = date.map_or(format!("Setiap {}", c.day), |t| format!("Hanya {} {t}", weekday(t)));
+        now.extend(match (date, schedule.days.get(&date.map_or(c.day.clone(), |t| t.to_string()))) {
+            (_, Some(blocks)) => lines(&label, blocks),
+            (Some(t), None) => lines(&format!("{} {t} dari jadwal mingguan", weekday(t)), schedule.blocks(t)),
+            (None, None) => vec![format!("{}: tidak dikenal", c.day)],
+        });
+        then.extend(c.blocks.as_deref().map_or_else(|| vec![format!("{label}: kembali ke jadwal mingguan")], |blocks| lines(&label, blocks)));
     }
+    Ok([now, then])
+}
+
+/// One day's planned blocks. Empty in a minimum week, which has no schedule.
+pub fn day_blocks(root: &Path, t: NaiveDate) -> AppResult<Vec<Block>> {
+    if crate::review::is_minimum_week(root, t)? {
+        return Ok(vec![]);
+    }
+    Ok(schedule(root)?.blocks(t).to_vec())
 }
 
 /// Target minutes per category for the week starting on `monday`.
@@ -208,12 +276,10 @@ pub fn weekly_target(root: &Path, monday: NaiveDate) -> AppResult<BTreeMap<Strin
         h.insert("Matematika".into(), sessions * minutes);
         return Ok(h);
     }
-    for i in 0..7 {
-        let blocks = day_blocks(root, monday + Days::new(i))?;
-        for b in blocks {
-            if let Some(k) = b.category {
-                *h.entry(k.to_string()).or_default() += b.minutes;
-            }
+    let schedule = schedule(root)?;
+    for b in (0..7).flat_map(|i| schedule.blocks(monday + Days::new(i))) {
+        if let Some(k) = &b.category {
+            *h.entry(k.clone()).or_default() += b.minutes;
         }
     }
     Ok(h)

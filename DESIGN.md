@@ -250,7 +250,9 @@ Flat. Areas are separated by color, space and 1px lines.
 Three bars, normally yesterday, today and tomorrow. Each has a pointed white date tag, the plan and two values. Past and current days add a wavy progress line and a percentage. The line's shape is fixed; only its filled length is data.
 
 ### Week Chart
-One row per day. Hours count from the start of each day's session, so evenings and Sunday morning share a scale. Blocks are pointed tags in the category's color. Blocks under 45 minutes show an icon instead of a name, with the full text in the tooltip and accessible label. A dot marks the current time.
+One row per day. Hours count from the start of each day's session, so evenings and Sunday morning share a scale. Blocks are pointed tags in the category's color. Blocks under 45 minutes show an icon instead of a name, with the full text in the tooltip and accessible label. A dot marks the current time. Gaps between blocks stay empty.
+
+"Ubah jadwal" opens a `tint` panel below the chart: the date, a choice between only that date and every such weekday with a line that says what changes, then the day's activities with "Ubah" and "Hapus". The add and edit form replaces the list, and its button names the day it saves to.
 
 ### Line Charts
 `src/LineChart.svelte`, one value over time: a 2px `accent` line with 8px dots, `border` grid lines and the latest value written at its end. Dates are spaced by the calendar, and the axis need not start at zero. Hovering shows a teal tooltip, and the same values are in a table on the page.

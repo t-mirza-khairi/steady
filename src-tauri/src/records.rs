@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Always available. The schedule in README.md is matched to these.
+/// Always available.
 pub const CATEGORIES: [&str; 5] = ["Matematika", "Laporan", "Teori lain", "Rust", "Video"];
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -48,7 +48,7 @@ pub fn categories(root: &Path) -> AppResult<Vec<String>> {
     categories_in(&db::open(root)?)
 }
 
-fn check_category(db: &Connection, category: &str) -> AppResult<()> {
+pub fn check_category(db: &Connection, category: &str) -> AppResult<()> {
     if categories_in(db)?.iter().any(|c| c == category) { Ok(()) } else { Err(format!("Kategori \"{category}\" tidak dikenal.")) }
 }
 
@@ -65,15 +65,17 @@ pub fn add_category(root: &Path, name: &str) -> AppResult<()> {
     })
 }
 
-/// Only an added category without sessions.
+/// Only an added category that no session or schedule uses.
 pub fn delete_category(root: &Path, name: &str) -> AppResult<()> {
     if CATEGORIES.contains(&name) {
         return Err(format!("Kategori \"{name}\" bawaan Steady dan tidak bisa dihapus."));
     }
     db::change(root, |tx| {
-        let used = db::rows(tx, "SELECT 1 FROM sessions WHERE category = ?1 UNION ALL SELECT 1 FROM active_session WHERE category = ?1", [name], |_| Ok(()))?;
+        let sql = "SELECT 1 FROM sessions WHERE category = ?1 UNION ALL SELECT 1 FROM active_session WHERE category = ?1
+            UNION ALL SELECT 1 FROM schedule_blocks WHERE category = ?1";
+        let used = db::rows(tx, sql, [name], |_| Ok(()))?;
         if !used.is_empty() {
-            return Err(format!("Kategori \"{name}\" sudah dipakai sesi belajar, jadi tidak bisa dihapus."));
+            return Err(format!("Kategori \"{name}\" sudah dipakai sesi belajar atau jadwal, jadi tidak bisa dihapus."));
         }
         db::execute_one(tx, "DELETE FROM categories WHERE name = ?1", [name])
     })

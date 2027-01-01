@@ -34,6 +34,10 @@ const ADDED: &str = "
     CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, text TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY CHECK (id = 1), items TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, updated TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), items TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS schedule (id INTEGER PRIMARY KEY CHECK (id = 1), revision INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS schedule_days (day TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS schedule_blocks (day TEXT NOT NULL REFERENCES schedule_days ON DELETE CASCADE, start TEXT NOT NULL, minutes INTEGER NOT NULL,
+        name TEXT NOT NULL, category TEXT, first_step TEXT, done_when TEXT, PRIMARY KEY (day, start));
 ";
 
 /// `chat` holds the only chat of an older Steady. When it was written is unknown, so it gets the current time.

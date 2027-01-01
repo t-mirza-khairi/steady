@@ -17,14 +17,23 @@ export interface Assignment {
   done: boolean;
   done_date: string | null;
 }
+/** One planned activity. Without a category it does not count towards a target. */
+export interface Block {
+  name: string;
+  category: string | null;
+  /** "20:00:00" */
+  start: string;
+  minutes: number;
+  first_step: string | null;
+  done_when: string | null;
+}
 export interface Today {
   date: string;
   day: string;
   focus: string;
   day_off: boolean;
   first_step: string | null;
-  done_when: string | null;
-  blocks: { name: string; minutes: number; category: string | null }[];
+  blocks: Block[];
   /** "20:00:00", or null on a day off or in a minimum week. */
   start: string | null;
   minimum: string[] | null;
@@ -37,7 +46,7 @@ export interface Week {
 export interface Day {
   date: string;
   minutes: number;
-  blocks: Today["blocks"];
+  blocks: Block[];
   start: Today["start"];
 }
 export interface StudySession {
@@ -118,6 +127,8 @@ class Source<T> {
 }
 
 export const today = new Source<Today>("today");
+/** The keys of `days` are weekdays, and the dates that have their own schedule. */
+export const schedule = new Source<{ revision: number; days: Record<string, Block[]> }>("list_schedule");
 export const assignments = new Source<Assignment[]>("list_assignments");
 export const categories = new Source<string[]>("list_categories");
 export const activeSession = new Source<{ start: string; category: string } | null>("active_session");
@@ -143,7 +154,7 @@ export const bodyWeights = new Source<{ date: string; weight_kg: number }[]>("li
 export const review = new Source<string | null>("todays_review");
 export const reviewDue = new Source<boolean>("review_due");
 
-const sources = [today, assignments, categories, activeSession, sessions, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, markedLabs, english, gym, gymSets, gymPrograms, gymWeek, bodyWeights, review, reviewDue];
+const sources = [today, schedule, assignments, categories, activeSession, sessions, todaysMinutes, week, hours, onTime, output, scores, topics, materials, presentations, labs, dueLabs, markedLabs, english, gym, gymSets, gymPrograms, gymWeek, bodyWeights, review, reviewDue];
 export const loadAll = () => Promise.all(sources.map((s) => s.load()));
 
 /** Chosen on the Gym page and shared with the side panel. No date means today. */
@@ -220,6 +231,8 @@ export const formatMinutes = (minutes: number) => {
 export const minuteOfDay = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 export const formatTime = (minute: number) =>
   `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}.${String(minute % 60).padStart(2, "0")}`;
+/** When the last block ends, as minutes after midnight. */
+export const endOfDay = (blocks: Block[]) => Math.max(0, ...blocks.map((b) => minuteOfDay(b.start) + b.minutes));
 export const sum = (r: Record<string, number> | number[]) => Object.values(r).reduce((a, b) => a + b, 0);
 export const formatClock = (seconds: number) => {
   const d = Math.max(0, Math.floor(seconds));

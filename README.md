@@ -15,13 +15,13 @@ Aku mahasiswa, dan rencana belajarku sudah ada dalam file Markdown. Yang kurang 
 - **Mulai kecil.** Setiap sesi punya langkah pertama yang selesai dalam 5 menit.
 - **Selesai H-2.** Tugas dinilai terhadap deadline pribadi, dua hari sebelum deadline asli.
 - **Minggu berantakan boleh.** Saat sakit atau ujian, targetnya mengecil, bukan gagal.
-- **Data milik sendiri.** Tidak ada akun atau server. Rencana tetap Markdown yang bisa diedit tanpa Steady.
+- **Data milik sendiri.** Tidak ada akun atau server. Tugas dan evaluasi tetap Markdown yang bisa diedit tanpa Steady.
 
 ## Fitur
 
 | Halaman | Isi |
 |---|---|
-| **Hari ini** | Fokus, langkah pertama, timer sesi, jadwal minggu ini, dan tugas mendesak |
+| **Hari ini** | Fokus, langkah pertama, timer sesi, jadwal minggu ini yang bisa diubah, dan tugas mendesak |
 | **Tugas** | Deadline asli, deadline pribadi, dan langkah pertama tiap tugas |
 | **Materi** | File kuliah per mata kuliah, dengan hari lab tiap praktikum |
 | **Presentasi** | Latihan bicara dengan timer dan rekaman video, yang bisa dianalisis AI |
@@ -46,8 +46,8 @@ flowchart LR
     Chat <--> CLI["Claude Code atau<br/>Antigravity CLI"]
     CLI --> M
     M --> C["Perintah inti<br/>Rust"]
-    C --> DB[("SQLite<br/>catatan")]
-    C --> MD["Markdown<br/>rencana, tugas, evaluasi"]
+    C --> DB[("SQLite<br/>jadwal, catatan")]
+    C --> MD["Markdown<br/>tugas, evaluasi"]
     C --> J["widget.json"] --> W["Widget<br/>SwiftUI"]
 ```
 
@@ -58,7 +58,7 @@ Aplikasi, server MCP, dan obrolan terminal adalah **satu biner** dengan mode ber
 - **AI tidak bisa mengubah data diam-diam.** Server MCP punya 58 tool: 25 hanya membaca, 33 mengubah data. Di Asisten, tool yang mengubah data selalu menampilkan kartu izin berisi nilai yang akan disimpan, dan peringatan kalau akibatnya permanen. Lihat [chat.rs](src-tauri/src/chat.rs).
 - **Ganti model di tengah percakapan.** Kalau limit Claude habis, Antigravity melanjutkan dengan membawa teks percakapan sebelumnya, dan pengguna diberi tahu.
 - **Percakapan lama tetap ada.** Teks setiap percakapan dengan Asisten disimpan di `data/steady.db` di folder data (`~/Kuliah`). Yang terakhir tampil saat Steady dibuka lagi, dan yang lain bisa dibuka dan dilanjutkan dari daftarnya. Dari lampiran hanya namanya yang disimpan. Membuka Steady tidak mengirim apa pun; teks itu ikut dikirim ke penyedia model bersama pesan berikutnya. Percakapan yang dihapus hilang dari database, tapi salinannya masih ada di cadangan harian `data/backups/` sampai cadangan itu terhapus (30 terakhir disimpan).
-- **SQLite untuk catatan, Markdown untuk rencana.** Aplikasi dan server MCP bisa menulis bersamaan, dan CSV di versi awal berisiko saling menimpa. Alasannya ada di [ADR 0001](docs/adr/0001-sqlite-untuk-data.md).
+- **SQLite untuk jadwal dan catatan, Markdown untuk tugas dan evaluasi.** Aplikasi dan server MCP bisa menulis bersamaan, dan CSV di versi awal berisiko saling menimpa. Alasannya ada di [ADR 0001](docs/adr/0001-sqlite-untuk-data.md).
 - **Data lama tidak hilang.** Impor dari CSV dibatalkan seluruhnya kalau ada satu baris yang tidak terbaca. Database dicadangkan sebelum perubahan pertama tiap hari, dan `tugas.md` sebelum setiap perubahan.
 - **Sedikit dependensi.** Di frontend hanya API Tauri yang ikut ke aplikasi. Grafik dibuat sendiri dengan SVG dan CSS.
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import {
-    activeSession, today, todaysMinutes, formatClock, formatDate, formatMinutes, formatTime, minuteOfDay, categories, isUrgent, assignments, runCommand, clock, sum,
+    activeSession, today, todaysMinutes, formatClock, formatDate, formatMinutes, formatTime, minuteOfDay, categories, isUrgent, assignments, runCommand, clock, sum, endOfDay,
     gymChoice, gymPrograms, gymWeek, currentProgram, isLogged, formatKg, type Assignment, type PlannedExercise,
   } from "./data.svelte";
   import ConfirmButton from "./ConfirmButton.svelte";
@@ -49,7 +49,7 @@
       : undefined,
   );
   const firstStep = $derived(
-    (picked ? picked.first_step : (category === plannedCategory && h?.first_step) || (category === defaultCategory && urgentStep)) ||
+    (picked ? picked.first_step : h?.blocks.find((b) => b.category === category && b.first_step)?.first_step || (category === defaultCategory && urgentStep)) ||
       FIRST_STEPS[category] ||
       "Tulis satu langkah yang selesai dalam 5 menit.",
   );
@@ -244,7 +244,7 @@
       <p>Jam belajar:</p>
       <dl class="hours numeric">
         <div><dt>Mulai</dt><dd>{formatTime(minuteOfDay(h.start))}</dd></div>
-        <div><dt>Selesai</dt><dd>{formatTime(minuteOfDay(h.start) + planned)}</dd></div>
+        <div><dt>Selesai</dt><dd>{formatTime(endOfDay(h.blocks))}</dd></div>
       </dl>
     {/if}
     {#if activeSession.value}

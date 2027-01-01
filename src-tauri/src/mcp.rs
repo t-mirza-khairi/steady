@@ -7,9 +7,9 @@ use std::io::{BufRead, Write};
 
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Steady mencatat tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, latihan gym, berat badan, evaluasi mingguan, dan pengingat milik pengguna. \
+const INSTRUCTIONS: &str = "Steady mencatat jadwal belajar, tugas, sesi belajar, skor, latihan presentasi, hari lab, latihan bahasa Inggris di Duolingo dan Stimuler, latihan gym, berat badan, evaluasi mingguan, dan pengingat milik pengguna. \
 Deadline pribadi selalu H-2 dari deadline asli, dan tepat waktu dinilai terhadap deadline pribadi. \
-Jangan mengarang data: durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, beban, repetisi, dan target gym, berat badan, dan jawaban evaluasi harus berasal dari pengguna. Di evaluasi, hanya video, commit, dan jam belajar yang boleh diisi dari data Steady.";
+Jangan mengarang data: isi jadwal, durasi, skor, hari lab, catatan latihan, hari latihan bahasa Inggris, beban, repetisi, dan target gym, berat badan, dan jawaban evaluasi harus berasal dari pengguna. Di evaluasi, hanya video, commit, dan jam belajar yang boleh diisi dari data Steady.";
 
 /// Every property is required; optional answers are sent as null or an empty string.
 fn tool(name: &str, description: &str, read_only: bool, properties: Value) -> Value {
@@ -34,6 +34,33 @@ pub fn tools() -> Vec<Value> {
     let first_step = text("Langkah pertama yang selesai dalam 5 menit");
     vec![
         tool("today", "Fokus hari ini, langkah pertama, dan blok belajar.", true, json!({})),
+        tool("list_schedule", "Jadwal belajar: isi tiap hari dalam seminggu (Senin sampai Minggu, berulang), isi tanggal yang punya jadwal sendiri (YYYY-MM-DD, menggantikan jadwal mingguan di tanggal itu), dan revision. Daftar kosong = libur.", true, json!({})),
+        tool("save_schedule", "Mengubah jadwal belajar. Isi setiap hari yang disebut diganti seluruhnya. Panggil list_schedule dulu; kirim ulang juga kegiatan di hari itu yang tidak berubah, \
+              dan untuk tanggal tanpa jadwal sendiri, salin dulu isi hari mingguannya. Hari yang tidak disebut tetap. Untuk memindahkan kegiatan, kirim hari asal dan hari tujuan dalam satu panggilan: semuanya tersimpan, atau tidak sama sekali. \
+              Pakai nama hari hanya kalau pengguna mau mengubah semua minggu. Kalau tidak jelas, tanyakan. Jam, durasi, dan kategori yang tidak disebut pengguna juga ditanyakan.", false, json!({
+            "revision": { "type": "integer", "description": "Nomor versi, revision dari list_schedule" },
+            "changes": { "type": "array", "description": "Hari yang diubah", "minItems": 1, "items": {
+                "type": "object",
+                "required": ["day", "blocks"],
+                "additionalProperties": false,
+                "properties": {
+                    "day": text("YYYY-MM-DD untuk satu tanggal saja, atau Senin sampai Minggu untuk setiap minggu"),
+                    "blocks": { "type": ["array", "null"], "description": "Semua kegiatan hari itu. Kosong = libur. null = tanggal itu kembali mengikuti jadwal mingguan", "items": {
+                        "type": "object",
+                        "required": ["name", "category", "start", "minutes", "first_step", "done_when"],
+                        "additionalProperties": false,
+                        "properties": {
+                            "name": text("Nama kegiatan"),
+                            "category": { "type": ["string", "null"], "description": "Salah satu dari list_categories, atau null kalau tidak masuk target" },
+                            "start": text("Jam mulai, HH:MM"),
+                            "minutes": { "type": "integer", "minimum": 5, "maximum": 720, "description": "Durasi dalam menit" },
+                            "first_step": { "type": ["string", "null"], "description": "Langkah pertama yang selesai dalam 5 menit, atau null" },
+                            "done_when": { "type": ["string", "null"], "description": "Selesai kalau, atau null" },
+                        },
+                    } },
+                },
+            } },
+        })),
         tool("list_assignments", "Semua tugas. Yang belum selesai di atas, urut deadline.", true, json!({})),
         tool("add_assignment", "Menambah tugas. Deadline pribadi dihitung otomatis.", false, json!({
             "course": text("Mata kuliah"), "name": text("Nama tugas"), "real_deadline": real_deadline, "first_step": first_step,
@@ -222,6 +249,8 @@ fn saved(result: AppResult<()>) -> AppResult<String> {
 fn call(name: &str, a: &Value) -> AppResult<String> {
     match name {
         "today" => show(c::today()),
+        "list_schedule" => show(c::list_schedule()),
+        "save_schedule" => saved(c::save_schedule(arg(a, "revision")?, arg(a, "changes")?)),
         "list_assignments" => show(c::list_assignments()),
         "add_assignment" => saved(c::add_assignment(parse(a)?)),
         "update_assignment" => saved(c::update_assignment(arg(a, "index")?, arg(a, "line")?, parse(a)?)),
