@@ -405,6 +405,7 @@
           <li><Icon name="file" size={16} />{f.name}<button type="button" class="quiet small" aria-label={`Hapus lampiran: ${f.name}`} onclick={() => detach(f)}>Hapus</button></li>
         {/each}
       </ul>
+      {#if files.some((f) => f.office)}<p class="small muted" role="status">Dari Word dan PowerPoint hanya teksnya yang dikirim. Gambar, diagram, dan grafik di dalam file tidak ikut.</p>{/if}
     {/if}
     <input type="file" multiple hidden bind:this={picker} onchange={attach} />
     <div class="box">
@@ -413,7 +414,7 @@
         rows="1" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
         onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.repeat ? e.preventDefault() : sendDraft(e))}
       ></textarea>
-      <button type="button" class="quiet" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={!!reading} onclick={() => picker.click()}><Icon name="plus" size={20} /></button>
+      <button type="button" class="quiet" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, Word, PowerPoint, atau file teks" disabled={!!reading} onclick={() => picker.click()}><Icon name="plus" size={20} /></button>
       <!-- Each select is invisible on top of its label, because it cannot show an icon or its own colors. -->
       <div class="picker">
         {#if picked.name.startsWith("Claude")}

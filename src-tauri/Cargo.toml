@@ -15,3 +15,5 @@ chrono = { version = "0.4", features = ["serde"] }
 csv = "1"
 tauri-plugin-notification = "2"
 rusqlite = { version = "0.44.0", features = ["bundled", "chrono"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.42"

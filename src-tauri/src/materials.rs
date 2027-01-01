@@ -9,7 +9,7 @@ use std::process::Command;
 
 const FOLDER: &str = "semester_4";
 /// The same as `MAX_BYTES` in attachment.ts.
-const MAX_ATTACHMENT: u64 = 20_000_000;
+pub const MAX_ATTACHMENT: u64 = 20_000_000;
 
 #[derive(Serialize, Debug)]
 pub struct Material {

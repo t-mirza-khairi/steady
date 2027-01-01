@@ -6,6 +6,7 @@ mod gym;
 mod labs;
 mod materials;
 mod migrate;
+mod office;
 mod records;
 mod reminder;
 mod review;
