@@ -105,7 +105,7 @@ Asisten bersifat opsional dan memerlukan [Claude Code](https://claude.com/claude
 npm test
 ```
 
-Ada 49 tes Rust dan 5 tes frontend, antara lain untuk penulisan bersamaan, impor data lama, perhitungan target, server MCP, dan izin asisten.
+Ada 50 tes Rust dan 5 tes frontend, antara lain untuk penulisan bersamaan, impor data lama, perhitungan target, server MCP, dan izin asisten.
 
 ## Dokumen lain
 

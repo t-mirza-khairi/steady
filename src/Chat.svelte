@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
-  import { fits, readAttachment, type Attachment } from "./attachment";
+  import { fits, materialFile, readAttachment, type Attachment } from "./attachment";
   import { loadAll } from "./data.svelte";
   import { suggestions } from "./suggestions";
   import Icon from "./Icon.svelte";
@@ -33,7 +33,8 @@
   let draft = $state("");
   let files = $state.raw<Attachment[]>([]);
   let fileErrors = $state<string[]>([]);
-  let reading = $state(false);
+  /** How many attach actions are still reading files. */
+  let reading = $state(0);
   let busy = $state(false);
   let stopping = $state(false);
   let confirming = $state(false);
@@ -187,19 +188,29 @@
     const chosen = [...(picker.files ?? [])];
     // Lets the same file be chosen again after it was removed.
     picker.value = "";
-    reading = true;
+    await addFiles(chosen);
+    focusField();
+  }
+
+  /** Adds a file from semester_4/ to the draft. Sends nothing. */
+  export function attachMaterial(path: string) {
+    focusField();
+    return addFiles([invoke<ArrayBuffer>("read_material", { path }).then((content) => materialFile(path, content))]);
+  }
+
+  async function addFiles(chosen: (File | Promise<File>)[]) {
+    reading++;
     fileErrors = [];
     for (const f of chosen) {
       try {
-        const file = await readAttachment(f);
-        if (!fits([...files, file])) throw `${f.name} tidak muat. Semua file dalam satu pesan paling banyak 20 MB.`;
+        const file = await readAttachment(await f);
+        if (!fits([...files, file])) throw `${file.name} tidak muat. Semua file dalam satu pesan paling banyak 20 MB.`;
         files = [...files, file];
       } catch (error) {
         fileErrors.push(String(error));
       }
     }
-    reading = false;
-    focusField();
+    reading--;
   }
 
   function detach(file: Attachment) {
@@ -397,11 +408,12 @@
     {/if}
     <input type="file" multiple hidden bind:this={picker} onchange={attach} />
     <div class="box">
+      <!-- Focus moves here from "Tanya Asisten", so a held Enter must not send. -->
       <textarea
         rows="1" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
-        onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && sendDraft(e)}
+        onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.repeat ? e.preventDefault() : sendDraft(e))}
       ></textarea>
-      <button type="button" class="quiet" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={reading} onclick={() => picker.click()}><Icon name="plus" size={20} /></button>
+      <button type="button" class="quiet" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={!!reading} onclick={() => picker.click()}><Icon name="plus" size={20} /></button>
       <!-- Each select is invisible on top of its label, because it cannot show an icon or its own colors. -->
       <div class="picker">
         {#if picked.name.startsWith("Claude")}
@@ -429,7 +441,7 @@
       {#if busy}
         <button type="button" class="primary" aria-label="Berhenti" title="Berhenti" disabled={stopping} onclick={stop}><Icon name="stop" /></button>
       {:else}
-        <button class="primary" aria-label="Kirim" title="Kirim" disabled={reading || (!draft.trim() && !files.length)}><Icon name="up" /></button>
+        <button class="primary" aria-label="Kirim" title="Kirim" disabled={!!reading || (!draft.trim() && !files.length)}><Icon name="up" /></button>
       {/if}
     </div>
   </form>

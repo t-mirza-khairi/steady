@@ -491,6 +491,25 @@ fn lists_materials_and_only_opens_files_inside() {
 }
 
 #[test]
+fn reads_only_materials_inside_for_the_assistant() {
+    let d = copy_data();
+    let course = d.join("semester_4/jaringan");
+    fs::create_dir_all(course.join("bab 1")).unwrap();
+    fs::write(course.join("bab 1/Slide é.pdf"), [0, 255, 10]).unwrap();
+    assert_eq!(materials::read(&d, "jaringan/bab 1/Slide é.pdf").unwrap(), [0, 255, 10]);
+
+    std::os::unix::fs::symlink(d.join("tugas.md"), course.join("tautan.md")).unwrap();
+    let outside = d.join("tugas.md");
+    for bad in ["../tugas.md", "jaringan/../../tugas.md", outside.to_str().unwrap(), "jaringan/tautan.md", "jaringan", "tidak-ada.pdf"] {
+        assert!(materials::read(&d, bad).is_err(), "{bad}");
+    }
+
+    // One byte over the limit is enough for the page to refuse the file.
+    fs::File::create(course.join("video.mp4")).unwrap().set_len(50_000_000).unwrap();
+    assert_eq!(materials::read(&d, "jaringan/video.mp4").unwrap().len(), 20_000_001);
+}
+
+#[test]
 fn adds_materials_without_overwriting() {
     let d = copy_data();
     let course = d.join("semester_4/jaringan");

@@ -30,7 +30,7 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 
 - **Hari ini:** today's focus, a 5-minute first step, the session timer, today's plan, urgent assignments that can be started from there, labs whose data still has to be processed, and the days Duolingo and Stimuler were used this week.
 - **Tugas:** assignments with their real deadline, personal deadline and first step.
-- **Materi:** files in `semester_4/<course>/`, newest first, opened in their default Mac app. New files are copied in and never overwrite existing ones. Each praktikum's lab day is set here.
+- **Materi:** files in `semester_4/<course>/`, newest first, opened in their default Mac app or attached to a question for the assistant. New files are copied in and never overwrite existing ones. Each praktikum's lab day is set here.
 - **Presentasi:** a 3, 5 or 10 minute speaking practice with the week's focus and one thing to fix next time. It can be recorded on video, played back, saved in `video/`, and reviewed by Antigravity, which suggests the thing to fix.
 - **Gym:** sets with weight and reps, the latest and best sets per exercise, programs with a target and the next weight per exercise, training days against a weekly target, and body weight. Line charts show the best set per training day and body weight. Entered on the Mac after training, and never counted as study time.
 - **Progres:** hours against targets, weekly trend, on-time assignments, videos, Rust commits, and diagnostic and quiz scores.

@@ -1,6 +1,7 @@
 /** A file ready to send with a chat message. `data` is plain text for "text" and base64 for the others. */
 export type Attachment = { kind: "image" | "pdf" | "text"; name: string; data: string };
 
+/** The same as `MAX_ATTACHMENT` in materials.rs. */
 const MAX_BYTES = 20_000_000;
 /** About 100 thousand tokens. */
 const MAX_TEXT = 300_000;
@@ -28,6 +29,13 @@ async function jpeg(file: File): Promise<Blob> {
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject()), "image/jpeg", 0.9));
+}
+
+/** A file from semester_4/, typed by its extension as the file picker would. */
+export function materialFile(path: string, content: ArrayBuffer): File {
+  const image = path.toLowerCase().match(/\.(jpe?g|png|gif|webp|avif|hei[cf]|bmp|tiff?)$/)?.[1];
+  const type = image && `image/${image.replace(/^jpg$/, "jpeg").replace(/^tif$/, "tiff")}`;
+  return new File([content], path.split("/").pop()!, { type });
 }
 
 /** Throws a message for the user when the file cannot be sent. */
