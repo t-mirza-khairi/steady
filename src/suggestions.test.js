@@ -5,7 +5,7 @@ import { createServer } from "vite";
 // Vite compiles the runes in data.svelte.ts.
 const vite = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom", logLevel: "error" });
 const data = await vite.ssrLoadModule("/src/data.svelte.ts");
-const { practiceDraft, suggestions } = await vite.ssrLoadModule("/src/suggestions.ts");
+const { questionsDraft, suggestions } = await vite.ssrLoadModule("/src/suggestions.ts");
 after(() => vite.close());
 
 const assignment = (name, personal_deadline, done = false) => ({ name, course: "Fisika", personal_deadline, done });
@@ -62,11 +62,11 @@ test("at most four suggestions", () => {
 test("a practice request names the file, keeps the draft and selects the number of questions", () => {
   const selected = ({ text, start, end }) => text.slice(start, end);
 
-  const fresh = practiceDraft("", "bab 12.pdf");
+  const fresh = questionsDraft("", "bab 12.pdf");
   assert.equal(fresh.text, "Latihan 5 soal dari bab 12.pdf.");
   assert.equal(selected(fresh), "5");
 
-  const added = practiceDraft("Jelaskan 5 rumus ini", "bab 12.pdf");
+  const added = questionsDraft("Jelaskan 5 rumus ini", "bab 12.pdf");
   assert.equal(added.text, "Jelaskan 5 rumus ini\nLatihan 5 soal dari bab 12.pdf.");
   assert.equal(added.start, 29);
   assert.equal(selected(added), "5");

@@ -184,7 +184,7 @@ fn start_claude(model: &str, format: &str) -> Result<Started> {
         .args(["--setting-sources", "", "--permission-mode", "manual", "--permission-prompt-tool", "stdio"])
         .args(["--tools", "", "--disable-slash-commands", "--strict-mcp-config", "--mcp-config", &config.to_string()])
         .args(["--allowedTools", &read_only_tools().join(",")])
-        .args(["--system-prompt", &format!("{PROMPT} {format}\n\n{}", rules(&root)?)])
+        .args(["--system-prompt", &format!("{PROMPT}\n\n{format}\n\n{}", rules(&root)?)])
         // A key in the environment would be billed instead of the user's Claude login.
         .env_remove("ANTHROPIC_API_KEY")
         .env_remove("ANTHROPIC_AUTH_TOKEN")
@@ -195,7 +195,7 @@ fn start_claude(model: &str, format: &str) -> Result<Started> {
 
 fn start_antigravity(model: &str, format: &str) -> Result<Started> {
     let root = commands::root();
-    let instructions = format!("{PROMPT} {format}\n\n{}", rules(&root)?);
+    let instructions = format!("{PROMPT}\n\n{format}\n\n{}", rules(&root)?);
     open_antigravity("steady", &instructions, Some(&root), model)
 }
 

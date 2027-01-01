@@ -28,7 +28,7 @@ export function suggestions(): string[] {
 }
 
 /** Adds a request for practice questions to the draft. `start` and `end` select the number, so typing replaces it. */
-export function practiceDraft(draft: string, name: string) {
+export function questionsDraft(draft: string, name: string) {
   const before = `${draft && `${draft}\n`}Latihan `;
   return { text: `${before}5 soal dari ${name}.`, start: before.length, end: before.length + 1 };
 }

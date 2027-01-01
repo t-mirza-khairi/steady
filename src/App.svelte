@@ -46,9 +46,9 @@
     await open("Asisten");
     chatPage?.attachMaterial(path);
   }
-  async function practice(path: string) {
+  async function practiceQuestions(path: string) {
     await open("Asisten");
-    chatPage?.practiceMaterial(path);
+    chatPage?.draftQuestions(path);
   }
 
   let chatPage = $state<ReturnType<typeof Chat>>();
@@ -103,7 +103,7 @@
     <!-- Every page stays mounted so unsaved input survives switching pages. -->
     <div hidden={page !== "Hari ini"}><Today openAssignments={() => open("Tugas")} startAssignment={(t) => sessionPanel?.pick(t)} /></div>
     <div hidden={page !== "Tugas"}><Assignments /></div>
-    <div hidden={page !== "Materi"}><Materials {askAbout} {practice} /></div>
+    <div hidden={page !== "Materi"}><Materials {askAbout} {practiceQuestions} /></div>
     <div hidden={page !== "Presentasi"}><Presentation /></div>
     <div hidden={page !== "Gym"}><Gym bind:this={gymPage} /></div>
     <div hidden={page !== "Progres"}><Progress /></div>

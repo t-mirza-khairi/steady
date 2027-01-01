@@ -4,7 +4,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { fits, materialFile, readAttachment, type Attachment } from "./attachment";
   import { loadAll } from "./data.svelte";
-  import { practiceDraft, suggestions } from "./suggestions";
+  import { questionsDraft, suggestions } from "./suggestions";
   import Icon from "./Icon.svelte";
 
   type List = { start: number | null; items: { text: string; children: Block[] }[] };
@@ -199,12 +199,15 @@
   }
 
   /** Attaches the file and drafts a request for practice questions about it. Sends nothing. */
-  export async function practiceMaterial(path: string) {
-    if (!(await attachMaterial(path))) return;
-    const { text, start, end } = practiceDraft(draft, path.split("/").pop()!);
+  export async function draftQuestions(path: string) {
+    const before = draft;
+    const { text, start, end } = questionsDraft(draft, path.split("/").pop()!);
+    // Before the file is read, so the number is not replaced by something typed meanwhile.
     draft = text;
     await tick();
+    const added = attachMaterial(path);
     field.setSelectionRange(start, end);
+    if (!(await added) && draft === text) draft = before;
   }
 
   /** Returns whether every file was added. */

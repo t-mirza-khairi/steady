@@ -38,7 +38,7 @@ Minggu berantakan yang memakai versi minimum dan target lebih kecil, dipilih lew
 Satu kali menjelaskan materi tanpa membaca, dengan durasi target, fokus, dan satu hal yang diperbaiki.
 _Avoid_: Video (itu rekamannya di folder `video/`)
 
-**Latihan soal** (di kode: `practiceDraft`):
+**Latihan soal** (di kode: `questionsDraft`):
 Soal dari satu file materi yang diberikan Asisten satu per satu. Skornya bisa dicatat sebagai kuis.
 _Avoid_: Latihan presentasi (itu menjelaskan materi tanpa membaca)
 

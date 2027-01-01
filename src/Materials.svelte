@@ -3,7 +3,7 @@
   import { addMaterial, formatDate, iso, materials, labs, today, runCommand } from "./data.svelte";
   import Icon from "./Icon.svelte";
 
-  let { askAbout, practice }: { askAbout: (path: string) => void; practice: (path: string) => void } = $props();
+  let { askAbout, practiceQuestions }: { askAbout: (path: string) => void; practiceQuestions: (path: string) => void } = $props();
 
   const DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
   let labError = $state("");
@@ -93,7 +93,7 @@
               <span class="name">{f.name}</span>
               <span class="small muted numeric">{formatDate(iso(new Date(f.modified)), { day: "numeric", month: "short", year: "numeric" })}</span>
             </button>
-            <button class="quiet small ask" aria-label={`Latihan soal: ${f.name}`} onclick={() => practice(f.path)}>Latihan soal</button>
+            <button class="quiet small ask" aria-label={`Latihan soal: ${f.name}`} onclick={() => practiceQuestions(f.path)}>Latihan soal</button>
             <button class="quiet small ask" aria-label={`Tanya Asisten: ${f.name}`} onclick={() => askAbout(f.path)}>Tanya Asisten</button>
           </li>
         {/each}
