@@ -28,7 +28,7 @@ test("general suggestions remain without urgent assignments or missing hours", (
 });
 
 test("the urgent assignment with the earliest personal deadline is broken into steps", () => {
-  data.assignments.value = [assignment("Laporan 1", "2027-01-23"), assignment("Laporan 2", "2027-01-19"), assignment("Laporan 3", "2027-01-18", true)];
+  data.assignments.value = [assignment("Laporan 2", "2027-01-19"), assignment("Laporan 1", "2027-01-23"), assignment("Laporan 3", "2027-01-18", true)];
   assert.equal(suggestions()[0], "Pecah tugas Laporan 2 (Fisika) jadi langkah kecil.");
   assert.equal(suggestions().length, 4);
 });

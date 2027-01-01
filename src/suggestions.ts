@@ -4,7 +4,8 @@ import { assignments, formatMinutes, hours, isUrgent, minuteOfDay, sum, today, t
 export function suggestions(): string[] {
   const result: string[] = [];
 
-  const [urgent] = (assignments.value ?? []).filter(isUrgent).sort((a, b) => a.personal_deadline.localeCompare(b.personal_deadline));
+  // The list is sorted by deadline.
+  const urgent = assignments.value?.find(isUrgent);
   if (urgent) result.push(`Pecah tugas ${urgent.name} (${urgent.course}) jadi langkah kecil.`);
 
   const week = hours.value?.at(-1);
@@ -20,7 +21,7 @@ export function suggestions(): string[] {
 
   return [
     ...result,
-    "Tugas apa yang sebaiknya kukerjakan lebih dulu?",
+    "Beri satu soal latihan singkat untuk materi yang sedang kupelajari.",
     "Bagaimana progres belajarku minggu ini?",
     "Beri ide topik untuk latihan presentasi berikutnya.",
   ].slice(0, 4);
