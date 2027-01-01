@@ -50,7 +50,9 @@ Tombol plus melampirkan gambar, PDF, Word (`.docx`), PowerPoint (`.pptx`), atau 
 
 Kalau limit pemakaian Claude habis, percakapan dilanjutkan Antigravity lewat `agy acp`, dan Asisten menampilkan catatan soal itu. Antigravity CLI (`agy`) harus terpasang dan sudah login (`agy login`), dan `GEMINI_API_KEY` diabaikan. Percakapan sebelumnya ikut dikirim sebagai teks, tapi dari lampiran hanya yang ada di pesan terakhir. Artinya pesan, file, dan data yang dibaca juga dikirim ke Google. Antigravity hanya mendapat tool Steady, dan perubahan data tetap minta izin. Jangan menambah aturan `allow` untuk `pelacak-belajar` atau mode `always-proceed` di pengaturan `agy`, karena keduanya bisa melewati izin itu. Claude dicoba lagi di percakapan baru.
 
-Percakapan hilang dari layar saat aplikasi ditutup. Tombol Berhenti menghentikan jawaban tanpa menghapus ingatan percakapan. Kalau Claude Code atau Antigravity sendiri berhenti, pesan berikutnya memulai percakapan baru, dan garis pembatas menandainya.
+Percakapan terakhir disimpan di `data/steady.db` dan tampil lagi saat aplikasi dibuka, sampai dihapus dengan "Percakapan baru". Yang disimpan adalah pesan, jawaban yang sudah selesai, catatan, permintaan izin beserta nilainya, dan nama lampiran. Isi lampiran tidak disimpan, jadi lampirkan lagi kalau masih perlu. Permintaan izin yang belum dijawab menjadi dibatalkan. Membuka aplikasi tidak mengirim apa pun; teks percakapan lama baru ikut dikirim bersama pesan berikutnya. Percakapan yang dihapus masih ada di `data/backups/` sampai cadangan hari itu terhapus. Versi terminal tidak menyimpan percakapan.
+
+Tombol Berhenti menghentikan jawaban tanpa menghapus ingatan percakapan. Kalau Claude Code atau Antigravity sendiri berhenti, pesan berikutnya melanjutkan dengan membawa teks percakapan, tanpa isi lampiran sebelumnya.
 
 Pilihan model ada di dalam kotak pesan, di sebelah tombol plus: model Claude lewat Claude Code, dan model dari `agy models` lewat Antigravity. Effort dipilih di sebelahnya, kalau modelnya punya. "Bawaan" mengikuti pengaturan masing-masing CLI. Model dan effort bisa diganti di tengah percakapan. Isinya ikut dikirim sebagai teks ke model baru, tapi lampiran lama tidak. Pilihan kembali ke Claude saat aplikasi dibuka lagi. Kalau limit Claude habis, Antigravity melanjutkan dengan model bawaannya.
 
@@ -71,7 +73,7 @@ Tombol Analisa mengirim suara latihan, beberapa gambar diam (sekitar 12 kalau ta
 | File | Isi |
 |---|---|
 | `tugas.md` | Tabel tugas. Kolom "Tanggal selesai" ditambahkan di kanan saat pertama kali diubah. |
-| `data/steady.db` | Sesi, timer yang berjalan, kategori tambahan, skor, latihan presentasi, hari lab, latihan bahasa Inggris, gym, berat badan, dan pengingat yang belum muncul |
+| `data/steady.db` | Sesi, timer yang berjalan, kategori tambahan, skor, latihan presentasi, hari lab, latihan bahasa Inggris, gym, berat badan, pengingat yang belum muncul, dan percakapan terakhir dengan Asisten |
 | `video/` | Rekaman latihan presentasi, dinamai menurut waktu simpan dan topiknya. Tidak dicadangkan. |
 | `data/last-reminder.txt`, `data/last-start-reminder.txt`, `data/last-timer-reminder.txt` | Pengingat terakhir, supaya tidak muncul dua kali. Tidak dicadangkan. |
 | `data/widget.json` | Ringkasan untuk widget, ditulis ulang oleh Steady. Tidak dicadangkan. |

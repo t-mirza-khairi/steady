@@ -2,7 +2,7 @@
 //! the agent loop and owns the login; this file passes messages along and asks before a tool changes data.
 //! The Antigravity CLI answers instead when the user picks one of its models or Claude's usage limit is reached.
 use crate::files::AppResult;
-use crate::{commands, files, mcp};
+use crate::{commands, db, files, mcp};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Error, ErrorKind, Result, Write};
@@ -497,8 +497,19 @@ impl<W: Write> Link<W> {
     pub fn take_over<O>(&mut self, old: &mut Link<O>) -> Result<()> {
         self.history = std::mem::take(&mut old.history);
         self.last = old.last.take();
+        self.prompt_with_history()
+    }
+
+    /// Sends a message after `history`, the chat that this assistant has not seen.
+    pub fn resume(&mut self, history: String, content: Value) -> Result<()> {
+        self.history = history;
+        self.record(content);
+        self.prompt_with_history()
+    }
+
+    fn prompt_with_history(&mut self) -> Result<()> {
         let history = format!(
-            "Kamu melanjutkan percakapan dari asisten lain. Ini isinya sampai sekarang; jangan ulangi perubahan yang sudah diizinkan.\n\n{}Jawab pesan terakhir pengguna, yang diulang di bawah ini.",
+            "Kamu melanjutkan percakapan yang sudah berjalan. Ini isinya sampai sekarang; jangan ulangi perubahan yang sudah diizinkan.\n\n{}Jawab pesan terakhir pengguna, yang diulang di bawah ini.",
             self.history,
         );
         let mut content = vec![json!({ "type": "text", "text": history })];
@@ -746,10 +757,10 @@ pub fn parse_models(list: &str) -> Vec<(String, String)> {
     list.lines().filter_map(|l| l.split_once('\t')).map(|(id, name)| (format!("{ANTIGRAVITY_MODEL}{id}"), name.trim().into())).collect()
 }
 
-/// Returns whether this message started a new assistant, which remembers nothing from before.
+/// Returns whether this message started a new assistant, which only knows `history`, the earlier chat as text.
 /// Another `model` than the last one gets the chat so far as text.
 #[tauri::command(async)]
-pub fn chat_send(app: AppHandle, chat: State<Chat>, text: String, files: Vec<Attachment>, model: String) -> AppResult<bool> {
+pub fn chat_send(app: AppHandle, chat: State<Chat>, text: String, files: Vec<Attachment>, model: String, history: String) -> AppResult<bool> {
     let content = content(&text, &files);
     let mut running = chat.0.lock().unwrap();
     let is_new = running.is_none();
@@ -762,7 +773,9 @@ pub fn chat_send(app: AppHandle, chat: State<Chat>, text: String, files: Vec<Att
     }
     deliver(&mut running, |r| {
         r.stopped = false;
-        let Some(mut old) = old else { return r.link.send_message(content) };
+        let Some(mut old) = old else {
+            return if is_new && !history.is_empty() { r.link.resume(history, content) } else { r.link.send_message(content) };
+        };
         end(&mut old.process);
         old.link.record(content);
         r.link.take_over(&mut old.link)
@@ -787,6 +800,31 @@ pub fn chat_stop(chat: State<Chat>) -> AppResult<()> {
 #[tauri::command(async)]
 pub fn chat_reset(chat: State<Chat>) {
     stop(chat.0.lock().unwrap().take());
+}
+
+/// The last chat, as the page saved it.
+pub fn load(root: &Path) -> AppResult<Option<String>> {
+    Ok(db::rows(&db::open(root)?, "SELECT items FROM chat", (), |r| r.get(0))?.pop())
+}
+
+/// Replaces the saved chat. `None` deletes it.
+pub fn save(root: &Path, items: Option<&str>) -> AppResult<()> {
+    db::change(root, |tx| match items {
+        Some(items) => db::execute(tx, "INSERT OR REPLACE INTO chat (id, items) VALUES (1, ?1)", [items]),
+        None => db::execute(tx, "DELETE FROM chat", ()),
+    })
+    .map(drop)
+}
+
+#[tauri::command]
+pub fn chat_load() -> AppResult<Option<String>> {
+    load(&commands::root())
+}
+
+/// Not async, so saves run one at a time and in order.
+#[tauri::command]
+pub fn chat_save(items: Option<String>) -> AppResult<()> {
+    save(&commands::root(), items.as_deref())
 }
 
 // Terminal
