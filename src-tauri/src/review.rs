@@ -1,7 +1,7 @@
 //! Weekly review in minggu/YYYY-MM-DD.md, following minggu/template.md.
 use crate::files::{read, read_optional, create_new, AppResult};
 use crate::records::monday;
-use chrono::{Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate, Weekday};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -81,6 +81,15 @@ pub fn read_date(root: &Path, t: NaiveDate) -> AppResult<Option<String>> {
 pub fn save(root: &Path, t: NaiveDate, i: &ReviewForm) -> AppResult<()> {
     let text = fill_template(&read(&root.join("minggu/template.md"))?, t, i)?;
     create_new(&root.join(format!("minggu/{t}.md")), text.as_bytes())
+}
+
+/// The schedule has the review on Saturday, and it still counts for the next week on Sunday.
+pub fn is_due(root: &Path, t: NaiveDate) -> AppResult<bool> {
+    Ok(match t.weekday() {
+        Weekday::Sat => read_date(root, t)?.is_none(),
+        Weekday::Sun => read_date(root, t)?.is_none() && read_date(root, t - Days::new(1))?.is_none(),
+        _ => false,
+    })
 }
 
 /// Did the last review of the previous week choose "minimum"?

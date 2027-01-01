@@ -1174,8 +1174,22 @@ fn chat_warns_before_destructive_tools() {
     assert!(!permission_card("start_session", json!({ "category": "Rust" })).contains("Akibatnya"));
     for tool in mcp::tools() {
         let warned = permission_card(tool["name"].as_str().unwrap(), json!({})).contains("Akibatnya: ");
-        assert_eq!(json!(warned), tool["annotations"]["destructiveHint"], "{}", tool["name"]);
+        // Saving the review deletes nothing, but it cannot be done again.
+        assert_eq!(warned, tool["annotations"]["destructiveHint"] == true || tool["name"] == "save_review", "{}", tool["name"]);
     }
+}
+
+#[test]
+fn chat_shows_every_review_answer_before_saving() {
+    let screen = permission_card("save_review", json!({
+        "video": true, "video_fix": "", "commit": false, "commit_summary": "", "reports_on_time": null, "hours": 7.5,
+        "procrastination": "Main HP", "unclear_topics": "", "next_change": "Mulai jam 7", "minimum": false,
+    }));
+    assert!(screen.contains("Akibatnya: ") && screen.contains("hanya bisa disimpan sekali"), "{screen}");
+    assert!(screen.contains("Yang paling membuat menunda: \"Main HP\""), "{screen}");
+    assert!(screen.contains("Materi yang belum paham: \"kosong\""), "{screen}");
+    // Left out of the call, so they would be saved as empty.
+    assert!(screen.contains("Jumlah laporan: \"kosong\"") && screen.contains("Berapa kali blokir aplikasi dibuka: \"kosong\""), "{screen}");
 }
 
 #[test]

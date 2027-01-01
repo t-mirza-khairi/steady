@@ -37,14 +37,7 @@ pub fn open_items(root: &Path, today: NaiveDate) -> Option<String> {
         let recent = all.first().is_some_and(|w| (today - w.date).num_days() < 7);
         (!recent).then(|| "Berat badan belum dicatat seminggu ini.".into())
     });
-    // The schedule has the review on Saturday, and it still counts for the next week on Sunday.
-    let review = match today.weekday() {
-        Weekday::Sat => review::read_date(root, today).map(|r| r.is_none()),
-        Weekday::Sun => review::read_date(root, today)
-            .and_then(|r| Ok(r.is_none() && review::read_date(root, today.pred_opt().unwrap())?.is_none())),
-        _ => Ok(false),
-    }
-    .map(|open| open.then(|| "Evaluasi mingguan belum diisi.".into()));
+    let review = review::is_due(root, today).map(|due| due.then(|| "Evaluasi mingguan belum diisi.".into()));
     let mut lines: Vec<_> = [unused, labs, urgent, gym, weight, review].into_iter().filter_map(|l| l.unwrap_or_else(Some)).collect();
     // Several checks read the same database, so they can fail with the same error.
     let mut seen = std::collections::HashSet::new();

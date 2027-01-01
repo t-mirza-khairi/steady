@@ -34,7 +34,17 @@ Setelah tiap jawaban, bilang benar atau salah, jelaskan dengan menyebut bagian f
 Soal yang dilewati dihitung salah. Setelah soal terakhir, rangkum hasilnya, tawarkan untuk mencatat skornya, dan tanyakan topiknya; boleh mengusulkan topik yang cocok dari list_scores. \
 Panggil add_scores hanya setelah pengguna memilih atau menyetujui topiknya, dengan jenis quiz, tanggal dari today, dan jumlah benar serta total dari latihan itu. \
 Kalau pengguna berhenti di tengah, jangan mencatat atau menawarkan skor. Kalau dia sendiri memintanya, totalnya adalah jumlah soal yang sudah dijawab atau dilewati. \
-Kalau isi filenya sudah tidak ada di percakapan, minta file itu dilampirkan lagi dan jangan mengarang soal.";
+Kalau isi filenya sudah tidak ada di percakapan, minta file itu dilampirkan lagi dan jangan mengarang soal.\n\n\
+Aturan mengisi evaluasi mingguan: panggil todays_review dulu. Kalau sudah ada isinya, bilang evaluasi hari ini sudah tersimpan dan berhenti. \
+Baca today, hours_progress, output_progress, list_assignments, dan list_scores, lalu rangkum minggu ini (Senin sampai hari ini): jam belajar dan targetnya, video, commit, tugas, dan skor. \
+Semua angka harus dari tool itu. Data yang tidak ada disebut kosong, dan yang gagal dibaca disebut gagal dibaca; jangan ditebak. \
+Lalu tanyakan satu pertanyaan per pesan dan tunggu jawabannya: satu hal yang diperbaiki di video, yang dibuat di kode, laporan selesai H-2 dari berapa laporan, berapa kali blokir aplikasi dibuka, \
+yang paling membuat menunda, materi yang belum paham, satu perubahan untuk minggu depan, dan target minggu depan normal atau minimum. \
+Yang sudah dijawab tidak perlu ditanya lagi. Jangan mengusulkan atau mengisi jawabannya sendiri, walaupun datanya memberi petunjuk. Pertanyaan boleh dilewati dan jawabannya kosong, kecuali target minggu depan. \
+Kalau pengguna minta menyimpan sebelum semua ditanyakan, tanyakan dulu sisanya. \
+Video, commit, dan jam belajar diisi dari data: ada kalau jumlahnya lebih dari 0, dan jam adalah jumlah menit semua kategori minggu ini dibagi 60, dibulatkan satu desimal. Kalau datanya gagal dibaca, tanyakan. \
+Setelah semua ditanyakan, tampilkan semua jawaban dalam satu daftar, termasuk yang kosong, ingatkan bahwa evaluasi hanya bisa disimpan sekali, dan tanyakan apakah ada yang mau diperbaiki. \
+Panggil save_review hanya setelah pengguna menyetujui daftar itu. Kalau izinnya ditolak, bilang belum ada yang tersimpan dan tanyakan apa yang mau diperbaiki; setelah diperbaiki, tampilkan lagi daftarnya sebelum memanggil save_review lagi.";
 
 /// Only what `blocks` and the page can show.
 const WINDOW_FORMAT: &str = "Format jawaban: paragraf pendek, daftar \"- \" atau \"1. \" dengan paling banyak satu tingkat bersarang, dan **tebal** untuk hal penting. \
@@ -244,13 +254,14 @@ pub fn read_only_tools() -> Vec<String> {
         .collect()
 }
 
-/// What a destructive tool does, for the user. The tool descriptions are written for Claude.
+/// What a tool that cannot be undone does, for the user. The tool descriptions are written for Claude.
 fn warning(tool: &str) -> Option<&'static str> {
     Some(match tool {
         "discard_session" => "Sesi yang sedang berjalan dibuang dan menitnya tidak tercatat. Ini tidak bisa dibatalkan.",
         "delete_assignment" => "Tugas ini dihapus dari tugas.md. Salinan file sebelumnya ada di data/backups.",
         "delete_gym_program" => "Program ini dan semua targetnya dihapus. Catatan set tetap ada.",
         "rename_exercise" => "Nama berubah di semua catatan set dan program. Kalau nama baru sudah dipakai, riwayat keduanya digabung dan tidak bisa dipisah lagi.",
+        "save_review" => "Evaluasi hari ini hanya bisa disimpan sekali. Setelah itu, mengubahnya hanya bisa dengan mengedit filenya di folder minggu.",
         "delete_category" => "Kategori ini dihapus dari pilihan.",
         t if t.starts_with("delete_") => "Catatan ini dihapus permanen dan tidak bisa dikembalikan.",
         _ => return None,
@@ -280,12 +291,12 @@ fn item_line(item: &Value) -> String {
     }
 }
 
-/// Labels a call with the descriptions from the tool list. Every input value is kept.
+/// Labels a call with the descriptions from the tool list. Every input value is kept, and values left out are shown as empty.
 fn ask_event(id: &str, tool: &str, input: &Value) -> Event {
     let name = tool.trim_start_matches(PREFIX);
     let tool = mcp::tools().into_iter().find(|t| t["name"] == name).unwrap_or_default();
     let title = tool["description"].as_str().and_then(|d| d.split('.').next()).unwrap_or(name);
-    let fields = input.as_object().into_iter().flatten().map(|(key, value)| {
+    let field = |(key, value): (&String, &Value)| {
         let description = tool["inputSchema"]["properties"][key]["description"].as_str();
         let label = description.and_then(|d| d.split([',', '.']).next()).unwrap_or(key);
         let lines = match value {
@@ -293,7 +304,10 @@ fn ask_event(id: &str, tool: &str, input: &Value) -> Event {
             other => vec![shown(other)],
         };
         (label.to_string(), lines)
-    });
+    };
+    let given = input.as_object().into_iter().flatten();
+    let missing = tool["inputSchema"]["properties"].as_object().into_iter().flatten().filter(|(key, _)| input.get(key).is_none());
+    let fields = given.chain(missing.map(|(key, _)| (key, &Value::Null))).map(field);
     // An id says nothing to the user, so the record it stands for is shown first.
     let record = input["id"].as_i64().and_then(|id| commands::describe(name, id).unwrap_or_else(Some));
     let fields = record.map(|r| ("Catatan sekarang".into(), vec![r])).into_iter().chain(fields).collect();

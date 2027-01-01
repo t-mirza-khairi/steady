@@ -286,6 +286,11 @@ pub fn todays_review() -> AppResult<Option<String>> {
 }
 
 #[tauri::command]
+pub fn review_due() -> AppResult<bool> {
+    review::is_due(&root(), local_today())
+}
+
+#[tauri::command]
 pub fn save_review(form: review::ReviewForm) -> AppResult<()> {
     review::save(&root(), local_today(), &form)
 }
@@ -532,7 +537,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             today, list_assignments, add_assignment, update_assignment, mark_assignment, delete_assignment, active_session, start_session, save_session,
             discard_session, todays_minutes, week_plan, hours_progress, on_time_progress, output_progress, list_scores, diagnostic_topics, add_scores,
-            todays_review, save_review, list_materials, open_material, read_material, office_text, add_material,
+            todays_review, review_due, save_review, list_materials, open_material, read_material, office_text, add_material,
             list_presentations, add_presentation, save_practice_video, analyze_practice, list_labs, set_lab_day, due_labs, mark_lab, list_categories, add_category,
             english_days, mark_english, list_gym, add_gym_sets, list_gym_programs, save_gym_program, delete_gym_program,
             gym_week, set_gym_target, list_body_weights, add_body_weight,
