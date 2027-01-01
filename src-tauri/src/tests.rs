@@ -424,6 +424,16 @@ fn the_markdown_schedule_is_imported_once() {
 }
 
 #[test]
+fn the_import_keeps_every_activity() {
+    let d = copy_data();
+    let readme = fs::read_to_string(d.join("README.md")).unwrap();
+    let text = readme.replace("Laporan 90 menit, teori lain 60 menit", "Laporan 90 menit, persiapan liburan 60 menit").replace("09.00-13.00 Rust", "20.00-24.00 Rust");
+    fs::write(d.join("README.md"), text).unwrap();
+    assert_eq!(blocks_on(&d, "2027-01-19"), ["Laporan 19:00 90 Laporan", "Persiapan liburan 20:30 60 Teori lain"]);
+    assert_eq!(blocks_on(&d, "2027-01-24"), ["Rust 20:00 240 Rust"]);
+}
+
+#[test]
 fn a_schedule_that_cannot_be_read_is_not_imported() {
     for (file, old, new, problem) in [
         ("README.md", "Senin-Sabtu 19.00-21.30", "Senin-Sabtu malam", "jam mulai"),
@@ -431,6 +441,7 @@ fn a_schedule_that_cannot_be_read_is_not_imported() {
         ("README.md", "09.00-13.00 Rust", "08.75-12.30 Rust", "Minggu"),
         ("README.md", "| Selasa |", "| Slasa |", "Selasa"),
         ("README.md", "Laporan 90 menit, teori lain 60 menit", "Laporan 90 menit, teori lain 60 mnt", "teori lain 60 mnt"),
+        ("README.md", "Laporan 90 menit, teori lain 60 menit", "Laporan 90 menit, liburan 60 mnt", "liburan 60 mnt"),
         ("rencana-persiapan.md", "| 2027-01-09 |", "| 9 Januari |", "2027-01-09"),
         ("rencana-persiapan.md", "| Turunan |", "| Turunan | lebih |", "2026-12-30"),
     ] {
@@ -1021,6 +1032,11 @@ fn reminds_when_studying_starts() {
     }
     assert_eq!(take("2027-01-21T19:59:00"), None);
     assert!(take("2027-01-21T20:00:00").is_some());
+    // Moved to later after its notification.
+    change_schedule(&d, json!([{ "day": "2027-01-21", "blocks": [block("Laporan", "21:00", 90)] }])).unwrap();
+    assert_eq!(take("2027-01-21T20:30:00"), None);
+    assert!(take("2027-01-21T21:00:00").is_some());
+    assert_eq!(take("2027-01-21T21:01:00"), None);
     // Already studying.
     start(&d, "Rust".into(), Local.with_ymd_and_hms(2027, 1, 22, 19, 50, 0).unwrap()).unwrap();
     assert_eq!(take("2027-01-22T20:00:00"), None);
@@ -1145,7 +1161,10 @@ fn mcp_answers_and_reports_errors() {
     let single = card(json!([{ "day": "2027-01-21", "blocks": [] }]));
     assert!(single.contains("\"Kamis 2027-01-21 dari jadwal mingguan, 19.00-20.30 (90 menit): Laporan, Laporan\""), "{single}");
     let back = card(json!([{ "day": "2027-01-02", "blocks": null }]));
-    assert!(back.contains("\"Hanya Sabtu 2027-01-02: kembali ke jadwal mingguan\""), "{back}");
+    assert!(back.contains("\"Sabtu 2027-01-02 kembali ke jadwal mingguan, 19.00-19.30 (30 menit): Rekam video, Video\""), "{back}");
+    // The weekday may change in the same call.
+    let back = card(json!([{ "day": "2027-01-02", "blocks": null }, { "day": "Sabtu", "blocks": [block("Laporan", "08:00", 60)] }]));
+    assert!(back.contains("\"Sabtu 2027-01-02 kembali ke jadwal mingguan, 08.00-09.00 (60 menit): Laporan, Laporan\""), "{back}");
     // A value the lines have no place for must not be hidden.
     assert!(card(json!([{ "day": "Kamis", "blocks": [], "note": "susulan" }])).contains("susulan"));
 

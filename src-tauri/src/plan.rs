@@ -248,7 +248,16 @@ pub fn describe(root: &Path, changes: &[DayChange]) -> AppResult<[Vec<String>; 2
             (Some(t), None) => lines(&format!("{} {t} dari jadwal mingguan", weekday(t)), schedule.blocks(t)),
             (None, None) => vec![format!("{}: tidak dikenal", c.day)],
         });
-        then.extend(c.blocks.as_deref().map_or_else(|| vec![format!("{label}: kembali ke jadwal mingguan")], |blocks| lines(&label, blocks)));
+        then.extend(match (date, &c.blocks) {
+            (_, Some(blocks)) => lines(&label, blocks),
+            (Some(t), None) => {
+                // The same call may change the weekday too.
+                let changed = changes.iter().find(|c| c.day == weekday(t)).and_then(|c| c.blocks.as_ref());
+                let weekly = changed.or(schedule.days.get(weekday(t))).map_or(&[][..], Vec::as_slice);
+                lines(&format!("{} {t} kembali ke jadwal mingguan", weekday(t)), weekly)
+            }
+            (None, None) => vec![format!("{}: tidak dikenal", c.day)],
+        });
     }
     Ok([now, then])
 }

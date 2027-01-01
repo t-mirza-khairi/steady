@@ -67,12 +67,12 @@ pub fn take(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> {
     Ok(open_items(root, today))
 }
 
-/// Today's blocks at the first check after studying starts, unless the timer runs or the planned minutes are done.
+/// Today's blocks at the first check after studying starts, again if the start is moved, unless the timer runs or the planned minutes are done.
 pub fn take_start(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> {
     let today = now.date();
     let blocks = plan::day_blocks(root, today)?;
     let Some(start) = blocks.first().map(|b| b.start) else { return Ok(None) };
-    if now.time() < start || !is_new(root, "last-start-reminder.txt", &today.to_string())? {
+    if now.time() < start || !is_new(root, "last-start-reminder.txt", &format!("{today} {start}"))? {
         return Ok(None);
     }
     let planned: u32 = blocks.iter().map(|b| b.minutes).sum();

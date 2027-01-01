@@ -129,8 +129,9 @@ fn parse_block(text: &str, next: &mut Option<NaiveTime>) -> Option<Block> {
         [name @ .., n, "menit"] => (name, (*next)?, n.parse().ok()?),
         [range, name @ ..] => {
             let (a, b) = range.split_once('-')?;
-            let (a, b) = (clock_time(a)?, clock_time(b)?);
-            (name, a, minute(b).checked_sub(minute(a))?)
+            let start = clock_time(a)?;
+            let end = if b == "24.00" { 24 * 60 } else { minute(clock_time(b)?) };
+            (name, start, end.checked_sub(minute(start))?)
         }
         _ => return None,
     };
@@ -155,9 +156,16 @@ pub fn markdown_schedule(root: &Path) -> AppResult<Vec<(String, Vec<Block>)>> {
     for day in plan::DAYS {
         let content = table_rows(&readme).find(|b| b.len() == 2 && b[0] == day).ok_or(format!("README.md: jadwal hari {day} tidak ditemukan."))?.remove(1);
         let mut next = (day != "Minggu").then_some(weekdays_start);
-        let parts = content.split(',').filter(|part| !part.to_lowercase().contains("libur"));
-        let blocks = parts.map(|part| parse_block(part, &mut next).ok_or(format!("README.md: jadwal {day} \"{}\" tidak terbaca.", part.trim())));
-        days.push((day.to_string(), blocks.collect::<AppResult<Vec<_>>>()?));
+        let mut blocks = vec![];
+        for part in content.split(',') {
+            match parse_block(part, &mut next) {
+                Some(b) => blocks.push(b),
+                // "Libur" or "setelah itu libur"
+                None if part.split_whitespace().last().is_some_and(|w| w.eq_ignore_ascii_case("libur")) => {}
+                None => return Err(format!("README.md: jadwal {day} \"{}\" tidak terbaca.", part.trim())),
+            }
+        }
+        days.push((day.to_string(), blocks));
     }
     let sunday_start = days[6].1.first().map(|b| b.start);
 

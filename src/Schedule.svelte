@@ -110,7 +110,7 @@
         {/each}
       </ul>
     {:else}
-      <p>Libur, tidak ada kegiatan</p>
+      <p class="muted">Libur, tidak ada kegiatan</p>
     {/if}
     {#if error}<p class="alert" role="alert">{error}</p>{/if}
     <div class="row">

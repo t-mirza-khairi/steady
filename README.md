@@ -55,7 +55,7 @@ Aplikasi, server MCP, dan obrolan terminal adalah **satu biner** dengan mode ber
 
 ### Keputusan teknis
 
-- **AI tidak bisa mengubah data diam-diam.** Server MCP punya 58 tool: 25 hanya membaca, 33 mengubah data. Di Asisten, tool yang mengubah data selalu menampilkan kartu izin berisi nilai yang akan disimpan, dan peringatan kalau akibatnya permanen. Lihat [chat.rs](src-tauri/src/chat.rs).
+- **AI tidak bisa mengubah data diam-diam.** Server MCP punya 60 tool: 26 hanya membaca, 34 mengubah data. Di Asisten, tool yang mengubah data selalu menampilkan kartu izin berisi nilai yang akan disimpan, dan peringatan kalau akibatnya permanen. Lihat [chat.rs](src-tauri/src/chat.rs).
 - **Ganti model di tengah percakapan.** Kalau limit Claude habis, Antigravity melanjutkan dengan membawa teks percakapan sebelumnya, dan pengguna diberi tahu.
 - **Percakapan lama tetap ada.** Teks setiap percakapan dengan Asisten disimpan di `data/steady.db` di folder data (`~/Kuliah`). Yang terakhir tampil saat Steady dibuka lagi, dan yang lain bisa dibuka dan dilanjutkan dari daftarnya. Dari lampiran hanya namanya yang disimpan. Membuka Steady tidak mengirim apa pun; teks itu ikut dikirim ke penyedia model bersama pesan berikutnya. Percakapan yang dihapus hilang dari database, tapi salinannya masih ada di cadangan harian `data/backups/` sampai cadangan itu terhapus (30 terakhir disimpan).
 - **SQLite untuk jadwal dan catatan, Markdown untuk tugas dan evaluasi.** Aplikasi dan server MCP bisa menulis bersamaan, dan CSV di versi awal berisiko saling menimpa. Alasannya ada di [ADR 0001](docs/adr/0001-sqlite-untuk-data.md).
