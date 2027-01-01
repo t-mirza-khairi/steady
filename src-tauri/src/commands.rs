@@ -24,6 +24,16 @@ pub fn today() -> AppResult<plan::Today> {
 }
 
 #[tauri::command]
+pub fn list_schedule() -> AppResult<plan::Schedule> {
+    plan::schedule(&root())
+}
+
+#[tauri::command]
+pub fn save_schedule(revision: i64, changes: Vec<plan::DayChange>) -> AppResult<()> {
+    plan::save(&root(), revision, changes)
+}
+
+#[tauri::command]
 pub fn list_assignments() -> AppResult<Vec<assignments::Assignment>> {
     assignments::list(&root())
 }
@@ -133,7 +143,8 @@ pub fn week_plan() -> AppResult<Vec<Day>> {
         .take(7)
         .map(|date| {
             let minutes = records::minutes_by_category(&sessions, date, 1).values().sum();
-            Ok(Day { date, minutes, blocks: plan::day_blocks(&root, date)?, start: plan::blocks_start(&root, date)? })
+            let blocks = plan::day_blocks(&root, date)?;
+            Ok(Day { date, minutes, start: blocks.first().map(|b| b.start), blocks })
         })
         .collect()
 }
@@ -482,6 +493,11 @@ pub fn describe(tool: &str, id: i64) -> AppResult<Option<String>> {
     Ok(Some(found.unwrap_or("tidak ditemukan".into())))
 }
 
+/// The days that `save_schedule` is about to change, before and after.
+pub fn describe_schedule(changes: &[plan::DayChange]) -> AppResult<[Vec<String>; 2]> {
+    plan::describe(&root(), changes)
+}
+
 /// Shows notifications and keeps the widget current. Checks every half minute, because a single long sleep would drift while the Mac sleeps.
 fn remind(app: tauri::AppHandle) {
     let mut last_errors: [String; 4] = Default::default();
@@ -535,7 +551,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            today, list_assignments, add_assignment, update_assignment, mark_assignment, delete_assignment, active_session, start_session, save_session,
+            today, list_schedule, save_schedule, list_assignments, add_assignment, update_assignment, mark_assignment, delete_assignment, active_session, start_session, save_session,
             discard_session, todays_minutes, week_plan, hours_progress, on_time_progress, output_progress, list_scores, diagnostic_topics, add_scores,
             todays_review, review_due, save_review, list_materials, open_material, read_material, office_text, add_material,
             list_presentations, add_presentation, save_practice_video, analyze_practice, list_labs, set_lab_day, due_labs, mark_lab, list_categories, add_category,

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 /// Shortly before studying starts.
-// shortcut: these times are fixed here, count back from `plan::study_start` if the study times move much.
+// shortcut: these times are fixed here, count back from the day's first block if the study times move much.
 fn time(day: Weekday) -> NaiveTime {
     let (h, m) = if day == Weekday::Sun { (8, 30) } else { (18, 30) };
     NaiveTime::from_hms_opt(h, m, 0).unwrap()
@@ -67,14 +67,14 @@ pub fn take(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> {
     Ok(open_items(root, today))
 }
 
-/// Today's blocks at the first check after studying starts, unless the timer runs or the planned minutes are done.
+/// Today's blocks at the first check after studying starts, again if the start is moved, unless the timer runs or the planned minutes are done.
 pub fn take_start(root: &Path, now: NaiveDateTime) -> AppResult<Option<String>> {
     let today = now.date();
-    let Some(start) = plan::blocks_start(root, today)? else { return Ok(None) };
-    if now.time() < start || !is_new(root, "last-start-reminder.txt", &today.to_string())? {
+    let blocks = plan::day_blocks(root, today)?;
+    let Some(start) = blocks.first().map(|b| b.start) else { return Ok(None) };
+    if now.time() < start || !is_new(root, "last-start-reminder.txt", &format!("{today} {start}"))? {
         return Ok(None);
     }
-    let blocks = plan::day_blocks(root, today)?;
     let planned: u32 = blocks.iter().map(|b| b.minutes).sum();
     let done: u32 = records::minutes_by_category(&records::all_sessions(root)?, today, 1).values().sum();
     if done >= planned || records::active_session(root)?.is_some() {

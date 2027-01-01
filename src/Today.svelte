@@ -1,17 +1,19 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import {
     todaysMinutes, formatMinutes, today, isUrgent, daysLeft, daysLeftText, formatDate, formatTime, minuteOfDay, assignments, clock, hours, onTime,
-    output, sum, week, ICONS, COLORS, dueLabs, markedLabs, activeSession, runCommand, type Assignment,
+    output, sum, week, ICONS, COLORS, dueLabs, markedLabs, activeSession, runCommand, schedule, endOfDay, type Assignment, type Block,
   } from "./data.svelte";
   import English from "./English.svelte";
   import Icon from "./Icon.svelte";
+  import Schedule from "./Schedule.svelte";
 
   let { openAssignments, startAssignment }: { openAssignments: () => void; startAssignment: (t: Assignment) => void } = $props();
 
   const h = $derived(today.value);
   const urgent = $derived((assignments.value ?? []).filter(isUrgent));
   // A comma list ending in ", dan" is one sentence, not separate criteria.
-  const criteria = $derived(h?.done_when ? (h.done_when.includes(", dan ") ? [h.done_when] : h.done_when.split(", ")) : []);
+  const criteria = $derived((h?.blocks ?? []).flatMap(({ done_when: c }) => (!c ? [] : c.includes(", dan ") ? [c] : c.split(", "))));
 
   let markingLab = $state(false);
   let labError = $state("");
@@ -26,10 +28,27 @@
     markingLab = false;
   }
 
-  type Blocks = { name: string; minutes: number }[];
-  const total = (blocks: Blocks) => sum(blocks.map((b) => b.minutes));
-  /** When block `i` starts, like "20.00", or "" without a start time. */
-  const blockStart = (d: { start: string | null; blocks: Blocks }, i: number) => (d.start ? formatTime(minuteOfDay(d.start) + total(d.blocks.slice(0, i))) : "");
+  let editing = $state(false);
+  let editButton = $state<HTMLButtonElement>();
+  async function closeEditor() {
+    editing = false;
+    await tick();
+    editButton?.focus();
+  }
+
+  const total = (blocks: Block[]) => sum(blocks.map((b) => b.minutes));
+  /** When a block starts, like "20.00", or "" without one. */
+  const startOf = (b?: Block) => (b ? formatTime(minuteOfDay(b.start)) : "");
+  /** Minutes from the day's first block to `minute`. */
+  const offset = (blocks: Block[], minute: number) => (blocks.length ? minute - minuteOfDay(blocks[0].start) : 0);
+  /** From the first block to the end of the last one, with the gaps between them. */
+  const span = (blocks: Block[]) => offset(blocks, endOfDay(blocks));
+  /** Block `i`'s part of its category's minutes: blocks of one category fill up in order, and the last one keeps the rest. */
+  const spentOn = (blocks: Block[], i: number, minutes: number) => {
+    const same = (b: Block) => b.category === blocks[i].category;
+    const left = Math.max(0, minutes - total(blocks.slice(0, i).filter(same)));
+    return blocks.slice(i + 1).some(same) ? Math.min(left, blocks[i].minutes) : left;
+  };
   /** "1j 30m", for the narrow columns in the day bars. */
   const shortMinutes = (n: number) => formatMinutes(n).replace(" jam", "j").replace(" mnt", "m");
   const percent = (a: number, b: number) => (b ? Math.min(100, Math.round((a / b) * 100)) : null);
@@ -40,7 +59,7 @@
   const near = $derived(days.slice(Math.min(4, Math.max(0, todayIndex - 1))).slice(0, 3));
 
   // The chart counts hours from the start of each day's session, so evenings and Sunday morning share one scale.
-  const chartHours = $derived(Math.max(2, Math.ceil(Math.max(0, ...days.map((d) => total(d.blocks))) / 60)));
+  const chartHours = $derived(Math.max(2, Math.ceil(Math.max(0, ...days.map((d) => span(d.blocks))) / 60)));
   let laneWidth = $state(0);
   /** The block's name, or its first word, if it fits. The width is an estimate for 12px text plus the tag's padding. */
   const label = (b: { name: string; minutes: number }) => {
@@ -118,7 +137,7 @@
           </div>
           <dl class="numeric">
             {#if when === "next"}
-              <div><dt>Mulai</dt><dd>{blockStart(d, 0) || "–"}</dd></div>
+              <div><dt>Mulai</dt><dd>{startOf(d.blocks[0]) || "–"}</dd></div>
             {:else}
               <div><dt>Belajar</dt><dd>{shortMinutes(d.minutes)}</dd></div>
             {/if}
@@ -175,9 +194,13 @@
   {/if}
 
   <div class="columns">
-    {#if days.some((d) => d.blocks.length)}
-      <section class="stack">
+    <section class="stack">
+      <div class="row between">
         <h2>Jadwal minggu ini</h2>
+        {#if schedule.value}<button class="quiet" aria-expanded={editing} bind:this={editButton} onclick={() => (editing ? closeEditor() : (editing = true))}>Ubah jadwal</button>{/if}
+      </div>
+      {#if h?.minimum}<p class="muted">Minggu minimum tidak memakai jadwal. Perubahan di sini berlaku untuk minggu lain.</p>{/if}
+      {#if days.some((d) => d.blocks.length)}
         <div class="chart" style:--hours={chartHours}>
           <div class="axis numeric" aria-hidden="true" bind:clientWidth={laneWidth}>
             {#each { length: chartHours + 1 }, i (i)}<span style:left="{(i / chartHours) * 100}%">{i ? `${i} jam` : "Mulai"}</span>{/each}
@@ -185,16 +208,16 @@
           <ul>
             {#each days as d, row (d.date)}
               <li class={{ current: d.date === h?.date }}>
-                <span class="weekday">{formatDate(d.date, { weekday: "short" })} <span class="numeric">{blockStart(d, 0)}</span></span>
+                <span class="weekday">{formatDate(d.date, { weekday: "short" })} <span class="numeric">{startOf(d.blocks[0])}</span></span>
                 <div class="lane">
-                  {const now = $derived(d.date === h?.date && elapsed >= 0 && elapsed <= total(d.blocks) ? `${(elapsed / 60 / chartHours) * 100}%` : "")}
+                  {const now = $derived(d.date === h?.date && elapsed >= 0 && elapsed <= span(d.blocks) ? `${(elapsed / 60 / chartHours) * 100}%` : "")}
                   <!-- The stem sits behind the blocks and runs down to the last row. -->
                   {#if now}<i class="stem" style:left={now} style:height="{(days.length - row) * 100}%"></i>{/if}
                   {#each d.blocks as b, i (i)}
-                    {const details = $derived(`${b.name}, ${blockStart(d, i)}, ${formatMinutes(b.minutes)}`)}
+                    {const details = $derived(`${b.name}, ${startOf(b)}, ${formatMinutes(b.minutes)}`)}
                     <span
                       class={["block", { icon: !label(b) }]} role="img" aria-label={details} title={details} style:background="var(--{COLORS[b.category ?? ""] ?? "track"})" style:color={b.category === "Rust" ? "var(--white)" : b.category ? "var(--ink)" : "var(--text)"}
-                      style:left="{(total(d.blocks.slice(0, i)) / 60 / chartHours) * 100}%" style:width="{(b.minutes / 60 / chartHours) * 100}%">
+                      style:left="{(offset(d.blocks, minuteOfDay(b.start)) / 60 / chartHours) * 100}%" style:width="{(b.minutes / 60 / chartHours) * 100}%">
                       {#if label(b)}{label(b)}{:else}<Icon name={ICONS[b.category ?? ""] ?? "clipboard"} size={14} />{/if}
                     </span>
                   {/each}
@@ -204,8 +227,10 @@
             {/each}
           </ul>
         </div>
-      </section>
-    {/if}
+      {/if}
+      {#if editing}<Schedule onclose={closeEditor} />{/if}
+      {#if schedule.value}<p class="small muted">Jadwal disimpan di Steady. Mengedit README.md atau rencana-persiapan.md tidak mengubahnya lagi.</p>{/if}
+    </section>
 
     <div class="lists">
       {#if h && (h.minimum || h.blocks.length > 0)}
@@ -216,13 +241,12 @@
           {:else}
             <ul class="items">
               {#each h.blocks as b, i (i)}
-                <!-- shortcut: blocks sharing a category each show its full total, split it if a day's plan ever repeats one. -->
-                {const spent = $derived(b.category && todaysMinutes.value ? (todaysMinutes.value[b.category] ?? 0) : null)}
+                {const spent = $derived(b.category && todaysMinutes.value ? spentOn(h.blocks, i, todaysMinutes.value[b.category] ?? 0) : null)}
                 {const reached = $derived(spent !== null && spent >= b.minutes)}
                 <li>
                   <span class={["mark", { reached }]}><Icon name={reached ? "check" : (ICONS[b.category ?? ""] ?? "clipboard")} /></span>
                   <div><p>{b.name}</p><p class="small muted numeric">{reached ? "Tercapai, " : ""}{spent === null ? "" : `${formatMinutes(spent)}${reached ? "" : " dari "}`}{reached ? "" : formatMinutes(b.minutes)}</p></div>
-                  <span class="small muted numeric">{blockStart(h, i)}</span>
+                  <span class="small muted numeric">{startOf(b)}</span>
                 </li>
               {/each}
             </ul>

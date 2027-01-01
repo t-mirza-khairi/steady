@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { output, formatMinutes, formatPastDate, iso, hours, sessions, sum, categories, scores, formatDate, onTime, topics, runCommand, ICONS, COLORS, type Score } from "./data.svelte";
+  import { output, schedule, formatMinutes, formatPastDate, iso, hours, sessions, sum, categories, scores, formatDate, onTime, topics, runCommand, ICONS, COLORS, type Score } from "./data.svelte";
   import DeleteButton from "./DeleteButton.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Records from "./Records.svelte";
@@ -14,8 +14,12 @@
       iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7 * (i + 1))),
     );
   });
-  /** Added categories without a session, the only ones that can be deleted. */
-  const unused = $derived(sessions.value ? (categories.value ?? []).filter((k) => !ICONS[k] && !sessions.value!.some((s) => s.category === k)) : []);
+  /** Added categories that no session or schedule uses, the only ones that can be deleted. */
+  const unused = $derived.by(() => {
+    if (!sessions.value || !schedule.value) return [];
+    const used = [...sessions.value, ...Object.values(schedule.value.days).flat()].map((s) => s.category);
+    return (categories.value ?? []).filter((k) => !ICONS[k] && !used.includes(k));
+  });
   let categoryError = $state("");
   const time = (s: string) => new Date(s).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
   const KINDS: Record<string, string> = { "diagnostic 1": "Tes diagnostik 1", "diagnostic 2": "Tes diagnostik 2", quiz: "Kuis" };

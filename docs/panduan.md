@@ -2,7 +2,7 @@
 
 Rincian cara kerja, file data, dan aturan hitungan. Ringkasan proyeknya ada di [README](../README.md).
 
-Steady adalah aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap di folder itu: catatan di satu database SQLite, sisanya file biasa. Alasannya ada di [ADR 0001](adr/0001-sqlite-untuk-data.md).
+Steady adalah aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap di folder itu: jadwal dan catatan di satu database SQLite, sisanya file biasa. Alasannya ada di [ADR 0001](adr/0001-sqlite-untuk-data.md).
 
 ## Perintah
 
@@ -17,6 +17,21 @@ Cmd+1 sampai Cmd+8 membuka halaman sesuai urutan navigasi, dari Hari ini sampai 
 ## Buka otomatis
 
 `~/Library/LaunchAgents/id.kuliah.pelacakbelajar.plist` membuka Steady di belakang saat masuk ke Mac, supaya notifikasi hariannya jalan. Untuk mematikannya, hapus file itu.
+
+## Jadwal
+
+"Ubah jadwal" di Hari ini membuka isi satu tanggal. Pilih dulu apa yang diubah:
+
+- **Hanya tanggal itu:** tanggalnya punya jadwal sendiri, yang menggantikan jadwal mingguan. Minggu lain tetap. "Kembali ke jadwal mingguan" menghapusnya lagi.
+- **Setiap hari itu:** mengubah jadwal mingguan, kecuali di tanggal yang punya jadwal sendiri.
+
+Kegiatan bisa ditambah, diubah, dan dihapus, dan harinya bisa ditandai libur. Durasinya 5 sampai 720 menit, tidak melewati tengah malam, dan kegiatan di hari yang sama tidak boleh bertabrakan. Kalau jadwal berubah dari tempat lain selama formnya terbuka, penyimpanan ditolak supaya perubahan itu tidak hilang.
+
+Lewat Asisten, tulis permintaannya, misalnya "pindahkan Integral ke Sabtu jam 9". Kartu izin menampilkan isi hari yang berubah, sebelum dan sesudahnya. Perubahan beberapa hari sekaligus tersimpan semua atau tidak sama sekali.
+
+### Pindah dari Markdown
+
+Versi pertama yang menyimpan jadwal di database mengimpor tabel jadwal di `README.md` dan semua tanggal di `rencana-persiapan.md`, sekali, lalu tidak membacanya lagi untuk jadwal. Kedua file itu tidak diubah, dan mengeditnya tidak mengubah jadwal. Kategori kegiatan yang diimpor ditebak dari namanya, jadi periksa dan ubah kalau salah. Kalau ada bagian yang tidak terbaca, tidak ada yang diimpor dan Steady menyebut file dan bagiannya. Impor dicoba lagi setelah filenya diperbaiki.
 
 ## Widget
 
@@ -73,7 +88,7 @@ Tombol Analisa mengirim suara latihan, beberapa gambar diam (sekitar 12 kalau ta
 | File | Isi |
 |---|---|
 | `tugas.md` | Tabel tugas. Kolom "Tanggal selesai" ditambahkan di kanan saat pertama kali diubah. |
-| `data/steady.db` | Sesi, timer yang berjalan, kategori tambahan, skor, latihan presentasi, hari lab, latihan bahasa Inggris, gym, berat badan, pengingat yang belum muncul, dan percakapan dengan Asisten |
+| `data/steady.db` | Jadwal, sesi, timer yang berjalan, kategori tambahan, skor, latihan presentasi, hari lab, latihan bahasa Inggris, gym, berat badan, pengingat yang belum muncul, dan percakapan dengan Asisten |
 | `video/` | Rekaman latihan presentasi, dinamai menurut waktu simpan dan topiknya. Tidak dicadangkan. |
 | `data/last-reminder.txt`, `data/last-start-reminder.txt`, `data/last-timer-reminder.txt` | Pengingat terakhir, supaya tidak muncul dua kali. Tidak dicadangkan. |
 | `data/widget.json` | Ringkasan untuk widget, ditulis ulang oleh Steady. Tidak dicadangkan. |
@@ -98,10 +113,10 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 ## Asumsi
 
 - Minggu dihitung Senin sampai Minggu. Sesi masuk ke tanggal mulainya.
-- Target mulai 18 Januari 2027 dihitung dari tabel jadwal di `README.md` folder Kuliah, jadi mengubah tabel itu mengubah target. "Cadangan laporan" dan "evaluasi" tidak masuk target.
-- Target masa persiapan: 90 menit per hari, 4 jam hari Minggu, 0 saat libur. Semuanya masuk kategori fokus pertama hari itu. Rencana tidak membagi menit untuk video, jadi Video belum punya target.
-- Kategori tambahan punya jam belajar di Progres, tapi tidak punya target, karena jadwal README hanya dipetakan ke kategori bawaan. Hanya kategori tambahan yang belum dipakai sesi yang bisa dihapus.
-- Python, SQL, jaringan, elektronika, dan sejenisnya masuk "Teori lain".
+- Target dihitung dari jadwal, jadi mengubah jadwal mingguan juga mengubah target minggu yang sudah lewat, kecuali di tanggal yang punya jadwal sendiri. Kegiatan tanpa kategori, seperti "Cadangan laporan" dan "Evaluasi", tidak masuk target. Jadwal mingguan berlaku mulai 26 Desember 2026.
+- Masa persiapan diimpor sebagai satu kegiatan per tanggal: 90 menit, 4 jam hari Minggu, atau libur. Semuanya masuk kategori fokus pertama hari itu, jadi Video belum punya target sampai jadwalnya diubah.
+- Kategori tambahan punya target kalau dipakai di jadwal. Hanya kategori tambahan yang belum dipakai sesi atau jadwal yang bisa dihapus.
+- Saat impor, Python, SQL, jaringan, elektronika, dan sejenisnya masuk "Teori lain".
 - Evaluasi yang memilih "minimum" berlaku untuk minggu Senin berikutnya. Targetnya 2 x 25 menit matematika.
 - Timer memakai jam dinding, jadi waktu saat Mac tidur ikut dihitung. Menitnya bisa dikurangi sebelum disimpan.
 - Mendesak = belum selesai dan deadline pribadi lewat atau dalam 3 hari, sama dengan jadwal rencana malam.
@@ -119,12 +134,12 @@ Kode, komentar, nama file, dan nama folder memakai bahasa Inggris. Teks di layar
 - Tanda praktikum bisa dibatalkan sampai 6 hari setelah labnya, selama praktikum itu masih bisa muncul lagi di Hari ini.
 - Hari latihan gym = tanggal yang punya paling sedikit satu set.
 - Notifikasi harian muncul sekali mulai 18.30 (Minggu 08.30), hanya kalau ada yang belum beres: latihan bahasa Inggris, data praktikum, tugas mendesak, target hari gym minggu ini, berat badan yang belum dicatat 7 hari, atau evaluasi mingguan (Sabtu dan Minggu).
-- Jam mulai di layar dan di notifikasi mulai belajar dibaca dari `README.md` folder Kuliah: baris "Senin-Sabtu 20.00-22.30", dan baris Minggu di tabel jadwal. Jam selesai = jam mulai ditambah menit rencana hari itu.
-- Notifikasi mulai belajar muncul sekali pada jam mulai itu, kecuali saat libur, minggu minimum, timer sudah berjalan, atau menit rencana hari itu sudah tercapai.
+- Jam mulai di layar dan di notifikasi mulai belajar = jam mulai kegiatan pertama hari itu. Jam selesai = akhir kegiatan terakhir.
+- Notifikasi mulai belajar muncul sekali pada jam mulai itu, dan sekali lagi kalau jam mulainya dipindah, kecuali saat libur, minggu minimum, timer sudah berjalan, atau menit rencana hari itu sudah tercapai.
 - Notifikasi timer muncul saat sesi mencapai menit rencana hari itu (90 menit kalau tidak ada rencana), lalu tiap jam sampai sesinya disimpan atau dibuang.
 - Pengingat dengan tanggal, jam, dan teks bebas dibuat, dilihat, dan dihapus lewat Asisten atau MCP. Muncul sekali lalu dihapus. Kalau Steady tertutup atau Mac tidur saat waktunya, pengingat muncul begitu Steady aktif lagi, dengan waktu aslinya.
 - Untuk semua notifikasi, Steady harus terbuka, dan izin notifikasinya aktif di System Settings. macOS tidak menampilkan notifikasi untuk aplikasi yang sedang di depan, jadi selama jendela Steady aktif, notifikasinya menunggu sampai kamu pindah ke aplikasi lain. Kalau Mac tidur sampai lewat tengah malam, pengingat hari itu dilewati.
-- Langkah pertama dari rencana hanya dipakai untuk kategori rencana hari itu. Kalau langkah itu tidak ada, misalnya setelah 17 Januari karena README tidak punya langkah pertama per hari, kategori yang terpilih otomatis hari itu memakai langkah dari tugas paling mendesak, atau langkah umum kategorinya. Kategori lain memakai langkah umumnya sendiri, kecuali sesinya dimulai dari tugas.
+- Langkah pertama dari rencana hanya dipakai untuk kategori rencana hari itu. Kalau langkah itu kosong, kategori yang terpilih otomatis hari itu memakai langkah dari tugas paling mendesak, atau langkah umum kategorinya. Kategori lain memakai langkah umumnya sendiri, kecuali sesinya dimulai dari tugas.
 - "Mulai" di tugas mendesak menampilkan langkah tugas itu di panel sesi untuk kategori apa pun, atau langkah umum kategorinya kalau tugas itu tidak punya langkah. Kategorinya diperiksa sendiri sebelum timer dimulai, karena tugas hanya menyimpan mata kuliah. Kalau Steady ditutup selama sesi, timernya tetap jalan, tapi langkahnya kembali mengikuti kategori.
 - Jam belajar, video, dan commit di evaluasi terisi dari data minggu ini sampai diubah sendiri. Jumlah laporan tetap diisi sendiri, karena Tugas tidak membedakan laporan dari tugas lain.
 - Evaluasi yang sudah tersimpan hanya ditampilkan. Untuk mengubahnya, edit file `.md`-nya.

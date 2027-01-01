@@ -24,11 +24,11 @@ The framework's semester goals are a GPA of at least 3.3, portfolio work every w
 
 ## Positioning
 
-The app works directly on the owner's own study plan. The Markdown files in `~/Kuliah` and the database `data/steady.db` are the data, so changing the schedule table in the README changes the targets in the app.
+The app works directly on the owner's own study plan. The Markdown files in `~/Kuliah` and the database `data/steady.db` are the data. The schedule is in the database, so changing it in the app or through the assistant changes the targets.
 
 ## Operating Context
 
-- **Hari ini:** today's focus, a 5-minute first step, the session timer, today's plan, urgent assignments that can be started from there, labs whose data still has to be processed, and the days Duolingo and Stimuler were used this week.
+- **Hari ini:** today's focus, a 5-minute first step, the session timer, today's plan, the week's schedule, which can be changed for one date or for every week, urgent assignments that can be started from there, labs whose data still has to be processed, and the days Duolingo and Stimuler were used this week.
 - **Tugas:** assignments with their real deadline, personal deadline and first step.
 - **Materi:** files in `semester_4/<course>/`, newest first, opened in their default Mac app or attached to a question or a set of practice questions for the assistant. New files are copied in and never overwrite existing ones. Each praktikum's lab day is set here.
 - **Presentasi:** a 3, 5 or 10 minute speaking practice with the week's focus and one thing to fix next time. It can be recorded on video, played back, saved in `video/`, and reviewed by Antigravity, which suggests the thing to fix.
@@ -39,15 +39,15 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 - **Desktop widget:** today's focus, minutes and running timer; the medium size adds the first step and the most urgent assignment. It only shows data, and is updated while the app is open.
 - **Notifications**, while the app is open: once a day at 18.30 (Sunday 08.30) when English practice, lab data, an urgent assignment, the weekly gym target, body weight or the weekly review is still open; when studying starts; and when the timer runs past the day's planned minutes, then every hour. One-time reminders, set through the assistant or MCP, appear at the time the owner chose.
 - Files can be edited outside the app, which reloads them when its window regains focus.
-- From 18 January 2027, targets come from the weekly schedule in `../README.md`. Before that, the daily focus follows `../rencana-persiapan.md`.
+- Targets and the daily focus come from the schedule in the database: a weekly one, and dates with their own activities, which replace that weekday. `../README.md` and `../rencana-persiapan.md` were imported into it once and no longer change it. The minimum version is still read from `../README.md`.
 
 ## Capabilities and Constraints
 
-- **Plans stay plain text, records go in one database.** Assignments, reviews and the schedule are Markdown in `~/Kuliah`, editable without the app. Records are in `data/steady.db`, so every one of them must be correctable in the app and over MCP. Chats are also there, but are not records: they can only be continued or deleted, in the app. The database is backed up to `data/backups/` before the first change of each day, and `tugas.md` before every change.
+- **Assignments and reviews stay plain text; the schedule and records go in one database.** Assignments and reviews are Markdown in `~/Kuliah`, editable without the app. The schedule and records are in `data/steady.db`, so every one of them must be correctable in the app and over MCP. Chats are also there, but are not records: they can only be continued or deleted, in the app. The database is backed up to `data/backups/` before the first change of each day, and `tugas.md` before every change.
 - **Offline, no account.** No network server, sign-in or paid API. The optional MCP mode (`--mcp`) only talks over stdin/stdout to the client that starts it. The optional assistant (the Asisten page, or `--chat` in a terminal) is the exception: it runs the owner's own Claude Code, which needs internet and their Claude login, or their own Antigravity CLI and Google login when they pick one of its models or reach Claude's usage limit. "Analisa" on a recorded practice also uses Antigravity: it sends the sound and still frames, never the video, and only after that click.
 - **English code.** Code, comments, file names and folder names are in English. Names that mirror the owner's `~/Kuliah` files, such as `tugas.md` and `minggu/`, stay as they are.
 - **Indonesian interface.** Use the terms in `GLOSSARY.md`, and respect its "Avoid" entries.
-- Built-in categories: Matematika, Laporan, Teori lain, Rust, Video. The owner can add more; those have no targets.
+- Built-in categories: Matematika, Laporan, Teori lain, Rust, Video. The owner can add more. A category has a target when the schedule uses it.
 - A personal deadline is always two days before the real deadline (H-2). On-time is judged against it.
 - An assignment is urgent (mendesak) when it is unfinished and its personal deadline has passed or falls within 3 days.
 - A minimum week has smaller targets for illness, UTS or UAS.
@@ -60,14 +60,14 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 
 ## Evidence on Hand
 
-- Real plan and schedule: `../README.md`, `../rencana-persiapan.md`.
+- Real plan and schedule: `data/steady.db`, first imported from `../README.md` and `../rencana-persiapan.md`.
 - Sample data used by tests: `src-tauri/sample-data/`.
 - App icon source: `src-tauri/icons/source.svg`.
 - As of 26 December 2026, `../tugas.md` has no assignments and `../minggu/` has only the template. Never present invented study data as real.
 
 ## Product Principles
 
-1. The files are the source of truth; the app is a view and editor for them.
+1. The files and database in `~/Kuliah` are the source of truth; the app is a view and editor for them.
 2. Fit this one owner's routine before adding options for anyone else.
 3. Keep the next step small: something that can be done in 5 minutes.
 4. Judge deadlines by H-2, not the last possible day.
