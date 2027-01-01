@@ -28,7 +28,8 @@ const SCHEMA: &str = "
     CREATE TABLE body_weights (date TEXT PRIMARY KEY, weight_kg REAL NOT NULL);
 ";
 
-/// Added after databases were already in use. The version stays the same, so an older Steady can still open the file.
+/// Added after databases were already in use. `chats` needs no AUTOINCREMENT, because the page uses the current time as id.
+/// The version stays the same, so an older Steady can still open the file.
 const ADDED: &str = "
     CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, text TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY CHECK (id = 1), items TEXT NOT NULL);

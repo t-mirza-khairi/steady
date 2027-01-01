@@ -180,9 +180,12 @@
     for (const i of items) if (i.type === "ask") i.outcome ??= CANCELLED;
   }
 
+  /** Whether what belongs to this chat may still change the page. */
+  const isOpen = (id: number) => id === chatId && loaded;
+
   /** `from` is the chat that the error belongs to. */
   function fail(error: unknown, from: number) {
-    if (from !== chatId || !loaded) return;
+    if (!isOpen(from)) return;
     finish();
     add({ type: "error", text: String(error) });
   }
@@ -328,8 +331,9 @@
   }
 
   async function remove(id: number) {
+    // The chat may be the one that is being opened.
+    if (!loaded) return;
     const open = id === chatId;
-    if (open && !loaded) return;
     chatError = "";
     try {
       if (open) {
@@ -354,7 +358,7 @@
 
   $effect(() => {
     const listening = listen<[number, ChatEvent]>("chat", ({ payload: [from, payload] }) => {
-      if (from !== chatId || !loaded) return;
+      if (!isOpen(from)) return;
       // The only note says that Antigravity took over at Claude's limit.
       if (payload.type === "note") model = current = ANTIGRAVITY;
       if ("blocks" in payload) return write(payload.blocks, payload.type === "text");
@@ -393,7 +397,7 @@
     focusField();
     try {
       const isNew = await invoke<boolean>("chat_send", { chatId: from, text, files: sent, model: chosen, history: earlier });
-      if (from !== chatId || !loaded) return;
+      if (!isOpen(from)) return;
       if (isNew) {
         for (const i of items.slice(0, index)) if (i.type === "user") i.lost = i.files.length > 0;
       } else if (chosen !== current && items[index]?.type === "user") {
@@ -404,7 +408,7 @@
       }
       current = chosen;
     } catch (error) {
-      if (from === chatId && loaded) takeBack(index);
+      if (isOpen(from)) takeBack(index);
       fail(error, from);
     }
   }
@@ -464,7 +468,7 @@
     {#if confirming}
       <div class="row" role="group" aria-labelledby="new-chat">
         <span class="small muted" id="new-chat">Percakapan ini tetap tersimpan.{busy ? " Jawabannya dihentikan." : ""}</span>
-        <button class="primary" disabled={!loaded} onclick={() => change()}>Ya, mulai yang baru</button>
+        <button disabled={!loaded} onclick={() => change()}>Ya, mulai yang baru</button>
         <button class="quiet" onclick={keep} {@attach (b) => b.focus()}>Batal</button>
       </div>
     {:else}
@@ -487,7 +491,7 @@
                 <span>{c.title}</span>
                 <span class="small muted numeric">{c.id === chatId ? "Sedang dibuka, " : ""}{formatPastDate(iso(new Date(c.updated)))}</span>
               </button>
-              <ConfirmButton label="Hapus" name={c.title} confirm="Ya, hapus percakapan ini" onconfirm={() => remove(c.id)} />
+              <ConfirmButton label="Hapus" name={c.title} confirm="Ya, hapus percakapan ini" disabled={!loaded} onconfirm={() => remove(c.id)} />
             </li>
           {/each}
         </ul>
