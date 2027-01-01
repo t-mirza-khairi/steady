@@ -51,7 +51,7 @@ The app works directly on the owner's own study plan. The Markdown files in `~/K
 - A personal deadline is always two days before the real deadline (H-2). On-time is judged against it.
 - An assignment is urgent (mendesak) when it is unfinished and its personal deadline has passed or falls within 3 days.
 - A minimum week has smaller targets for illness, UTS or UAS.
-- Detailed calculation rules are in the "Asumsi" section of `README.md`.
+- Detailed calculation rules are in the "Asumsi" section of `docs/panduan.md`.
 
 ## Brand Commitments
 
