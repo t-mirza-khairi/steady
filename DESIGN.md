@@ -273,6 +273,8 @@ Seven round buttons of up to 30px, Monday to Sunday, below an app's name in Baha
 ### Assistant
 The owner's messages are `mint` bubbles on the right; answers are text on the page, about 65 characters wide, with paragraphs, bold text and lists nested one level. A new message shows from its start, unless the owner is reading further up.
 
+An empty chat shows up to four suggested questions as outlined buttons above the message field. They have 20px corners, because long ones wrap onto two lines. Each button's text is exactly what it sends.
+
 A change that needs approval is a `tint` panel with the action as a question, its consequence in `danger` when it is destructive, its values with one line per array item, "Izinkan" and "Tolak". Afterwards it says "Kamu izinkan", "Kamu tolak" or "Dibatalkan".
 
 The message field sits on the window's bottom edge, with the current status above it. Its rounded box grows with the text and has 20px corners and a `tint` fill. Below the text it holds a plus button for files, the model picker (maker's mark and name) and a `muted` effort picker on the left, and a round arrow button, "Kirim", on the right. Attached files are listed above the field, each with "Hapus", and at the top of the sent bubble. A square icon, "Berhenti", replaces "Kirim" while the assistant answers. The disabled "Kirim" is `muted` on `track` instead of faded, so it stays readable. A labeled line marks where the conversation restarted without its memory.
