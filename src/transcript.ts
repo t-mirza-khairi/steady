@@ -5,10 +5,11 @@ export type Block = { text: string } | List;
 /** `shown` counts the visible words while the answer appears. `whole` means that no more text will come. */
 export type Answer = { type: "text"; blocks: Block[]; shown: number; whole: boolean };
 export type Ask = { type: "ask"; id: string; title: string; warning: string | null; fields: [string, string[]][]; input: unknown; outcome?: string };
-/** `lost` means that the assistant no longer has the content of the files. */
+/** `lost` means that the assistant was started again since, without the content of the files. */
 export type Message = { type: "user"; text: string; files: Attachment[]; suggested: boolean; lost?: boolean };
 export type Item = Message | { type: "error" | "note"; text: string } | Answer | Ask;
 
+/** Saved with the chat, so rewording one must keep the old text in `DECISIONS`. */
 export const ALLOWED = "Kamu izinkan";
 export const DENIED = "Kamu tolak";
 export const CANCELLED = "Dibatalkan";

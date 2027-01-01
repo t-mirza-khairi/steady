@@ -243,10 +243,13 @@
     .catch((error) => (saveError = `Percakapan terakhir tidak bisa dibuka, jadi percakapan ini tidak disimpan. ${error}`))
     .finally(() => (loaded = true));
 
+  function save(text: string | null) {
+    saved = text;
+    invoke("chat_save", { items: text }).then(() => (saveError = ""), (error) => (saveError = `Perubahan percakapan belum tersimpan. ${error}`));
+  }
+
   $effect(() => {
-    if (serialized === saved || saved === undefined) return;
-    saved = serialized;
-    invoke("chat_save", { items: serialized }).then(() => (saveError = ""), (error) => (saveError = `Perubahan percakapan belum tersimpan. ${error}`));
+    if (saved !== undefined && serialized !== saved) save(serialized);
   });
 
   $effect(() => {
@@ -325,9 +328,9 @@
 
   async function reset() {
     await invoke("chat_reset");
-    // Also deletes a saved chat that could not be read.
-    if (saved === undefined) saved = "";
     items = [];
+    // Not left to the effect, which skips a chat that could not be read and a delete that failed before.
+    save(null);
     live = undefined;
     busy = stopping = confirming = false;
     focusField();
@@ -369,7 +372,7 @@
         <button class="danger" onclick={reset}>Ya, hapus percakapan ini</button>
         <button class="quiet" onclick={keep} {@attach (b) => b.focus()}>Batal</button>
       </div>
-    {:else if items.length}
+    {:else if items.length || saveError}
       <button onclick={() => (confirming = true)}>Percakapan baru</button>
     {/if}
   </header>
