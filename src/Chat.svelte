@@ -4,6 +4,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { fits, readAttachment, type Attachment } from "./attachment";
   import { loadAll } from "./data.svelte";
+  import { suggestions } from "./suggestions";
   import Icon from "./Icon.svelte";
 
   type List = { start: number | null; items: { text: string; children: Block[] }[] };
@@ -12,7 +13,7 @@
   type Answer = { type: "text"; blocks: Block[]; shown: number; whole: boolean };
   type Ask = { type: "ask"; id: string; title: string; warning: string | null; fields: [string, string[]][]; input: unknown; outcome?: string };
   type ChatEvent = { type: "partial" | "text"; blocks: Block[] } | Ask | { type: "note"; text: string } | { type: "end"; error: string | null; stopped: boolean };
-  type Item = { type: "user"; text: string; files: Attachment[] } | { type: "error" | "note" | "restart"; text: string } | Answer | Ask;
+  type Item = { type: "user"; text: string; files: Attachment[]; suggested: boolean } | { type: "error" | "note" | "restart"; text: string } | Answer | Ask;
 
   const BOLD = /\*\*(\S(?:.*?\S)?)\*\*/s;
 
@@ -65,6 +66,8 @@
     return { value, name: name!, effort: effort! };
   }
 
+  /** True until a message arrives, so a failed suggestion can be clicked again. */
+  const empty = $derived(items.every((i) => i.type === "error"));
   const waiting = $derived(items.some((i) => i.type === "ask" && !i.outcome));
 
   const focusField = () => field.focus({ preventScroll: true });
@@ -168,13 +171,14 @@
     add({ type: "error", text: String(error) });
   }
 
-  /** Puts a message that never arrived back in the field, before anything typed since. */
+  /** Puts a message that never arrived back in the field, before anything typed since. A suggestion gets its button back instead. */
   function takeBack(index: number) {
     const item = items[index];
     if (item?.type !== "user") return;
     // A restart that never answered did not happen for the user; the next message marks it again.
     const from = items[index - 1]?.type === "restart" ? index - 1 : index;
     items.splice(from, index - from + 1);
+    if (item.suggested) return;
     draft = [item.text, draft].filter(Boolean).join("\n");
     files = [...item.files, ...files];
   }
@@ -220,18 +224,24 @@
     return () => void listening.then((stop) => stop());
   });
 
-  async function send(e?: Event) {
-    e?.preventDefault();
+  function sendDraft(e: Event) {
+    e.preventDefault();
     const text = draft.trim();
     if ((!text && !files.length) || busy || reading) return;
     const sent = files;
-    const chosen = model;
-    busy = true;
     draft = "";
     files = [];
     fileErrors = [];
+    send(text, sent, false);
+  }
+
+  /** Leaves the draft and its files alone, so a suggestion can be sent before them. */
+  async function send(text: string, sent: Attachment[], suggested: boolean) {
+    if (busy) return;
+    const chosen = model;
+    busy = true;
     const index = items.length;
-    add({ type: "user", text, files: sent }, true);
+    add({ type: "user", text, files: sent, suggested }, true);
     focusField();
     try {
       const isNew = await invoke<boolean>("chat_send", { text, files: sent, model: chosen });
@@ -358,12 +368,20 @@
       {:else}
         <p class={["small", "muted", item.type]}>{item.text}</p>
       {/if}
-    {:else}
-      <p class="muted intro">Tanya soal jadwal, tugas, atau progresmu. Setiap perubahan data minta izinmu dulu. Pesan, file yang kamu lampirkan, dan data yang dibaca dikirim ke Claude, atau ke Antigravity (Google) kalau kamu memilih modelnya atau limit Claude habis.</p>
     {/each}
+    {#if empty}
+      <p class="muted intro">Tanya soal jadwal, tugas, atau progresmu. Setiap perubahan data minta izinmu dulu. Pesan, file yang kamu lampirkan, dan data yang dibaca dikirim ke Claude, atau ke Antigravity (Google) kalau kamu memilih modelnya atau limit Claude habis.</p>
+    {/if}
   </div>
 
-  <form onsubmit={send}>
+  {#if empty}
+    <!-- Outside the log, so a screen reader does not announce every change in the data. -->
+    <div class="row" role="group" aria-label="Saran pertanyaan">
+      {#each suggestions() as text (text)}<button class="suggestion" onclick={() => send(text, [], true)}>{text}</button>{/each}
+    </div>
+  {/if}
+
+  <form onsubmit={sendDraft}>
     <div class="row status">
       {#if busy && !waiting && !stopping}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{/if}
       <p class="small muted" role="status">{stopping ? "Menghentikan..." : waiting ? "Menunggu izinmu." : reading ? "Membaca file..." : busy ? "Sedang menjawab..." : ""}</p>
@@ -381,7 +399,7 @@
     <div class="box">
       <textarea
         rows="1" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
-        onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && send(e)}
+        onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && sendDraft(e)}
       ></textarea>
       <button type="button" class="quiet" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={reading} onclick={() => picker.click()}><Icon name="plus" size={20} /></button>
       <!-- Each select is invisible on top of its label, because it cannot show an icon or its own colors. -->
@@ -449,6 +467,7 @@
   dd ul { gap: 4px; padding-left: 18px; }
   .restart { display: flex; align-items: center; gap: 14px; }
   .restart::before, .restart::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+  .suggestion { border-radius: 20px; text-align: left; overflow-wrap: anywhere; }
   form { position: sticky; bottom: -40px; display: grid; gap: 6px; padding: 8px 0 20px; background: var(--bg); }
   .status { min-height: 28px; }
   .dots { display: flex; gap: 4px; }

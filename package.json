@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "svelte-check --fail-on-warnings && vite build",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "test": "node --test src/suggestions.test.js && cargo test --manifest-path src-tauri/Cargo.toml",
     "app": "tauri build --bundles app && src-tauri/widget/build.sh src-tauri/target/release/bundle/macos/Steady.app && rm -rf \"Steady.app\" && mv \"src-tauri/target/release/bundle/macos/Steady.app\" ."
   },
   "dependencies": {

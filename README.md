@@ -5,7 +5,7 @@ Aplikasi desktop untuk framework belajar di `~/Kuliah`. Semua data tetap di fold
 ## Perintah
 
 - `npm run app`: build aplikasi dan memindahkannya ke folder ini sebagai `Steady.app`, termasuk widgetnya. Xcode harus terpasang.
-- `npm test`: tes inti data, memakai salinan di `src-tauri/sample-data/`
+- `npm test`: tes saran Asisten dan inti data, yang memakai salinan di `src-tauri/sample-data/`
 - Mencoba dengan salinan data: `open --env STUDY_DIR=/folder/salinan "Steady.app"`
 
 ## Pintasan
@@ -35,6 +35,8 @@ Untuk mencoba dengan salinan data, tambahkan `--env STUDY_DIR=/folder/salinan` s
 ## Asisten
 
 Halaman Asisten di aplikasi menjalankan `claude -p`, jadi Claude Code harus terpasang dan sudah login (`claude auth login`). Tidak perlu API key, dan `ANTHROPIC_API_KEY` sengaja diabaikan. Claude hanya mendapat tool Steady, ditambah aturan dari `~/Kuliah/CLAUDE.md`. Tool baca langsung jalan, tool yang mengubah data selalu minta izin dulu. Pesan, file yang dilampirkan, dan data yang dibaca dikirim ke Claude.
+
+Percakapan kosong menampilkan paling banyak 4 saran pertanyaan dari data hari itu: tugas mendesak, kategori yang paling jauh di bawah target minggu ini, dan rencana yang belum tercapai hari ini, ditambah saran umum. Saran disusun tanpa memanggil model, dan klik langsung mengirimnya. Draf dan lampiran yang belum dikirim tetap ada.
 
 Tombol plus melampirkan gambar, PDF, atau file teks, paling banyak 20 MB per pesan. File hanya ikut di percakapan itu dan tidak disalin ke `~/Kuliah`. Gambar dikecilkan dan diubah ke JPEG dulu. Word dan PowerPoint harus disimpan sebagai PDF. Versi terminal tidak bisa melampirkan file.
 
