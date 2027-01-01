@@ -26,7 +26,8 @@ struct Entry: TimelineEntry {
 
 struct Provider: TimelineProvider {
     // The same folder as `root()` in commands.rs. The sandbox allows only this file, see the entitlements.
-    static let file = URL(fileURLWithPath: "/Users/me/Kuliah/data/widget.json")
+    // The sandbox makes the usual home folder functions return the widget's own container.
+    static let file = URL(fileURLWithPath: String(cString: getpwuid(getuid()).pointee.pw_dir) + "/Kuliah/data/widget.json")
 
     func placeholder(in context: Context) -> Entry {
         Entry(date: .now, snapshot: Snapshot(day: "Hari", focus: "Fokus hari ini", first_step: "Langkah pertama", minutes: 0, planned: 90, session: nil, urgent: nil, until: .distantFuture))

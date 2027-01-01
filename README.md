@@ -95,7 +95,7 @@ Lalu buka Steady dengan folder itu:
 open --env STUDY_DIR="$HOME/steady-demo" Steady.app
 ```
 
-`STUDY_DIR` wajib diisi, karena lokasi bawaannya adalah folder kuliahku sendiri. Rencana harian di data contoh berlaku mulai 26 Desember 2026.
+Tanpa `STUDY_DIR`, Steady memakai folder `~/Kuliah`. Widget selalu membaca folder itu. Rencana harian di data contoh berlaku mulai 26 Desember 2026.
 
 Asisten bersifat opsional dan memerlukan [Claude Code](https://claude.com/claude-code) yang sudah login. Pesan, lampiran, dan data yang dibacanya dikirim ke penyedia model yang dipakai.
 

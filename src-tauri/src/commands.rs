@@ -9,9 +9,9 @@ use std::process::Command;
 use tauri::Manager;
 use tauri_plugin_notification::NotificationExt;
 
-/// STUDY_DIR lets the app run against a copy of the data.
+/// ~/Kuliah. STUDY_DIR lets the app run against a copy of the data.
 pub fn root() -> PathBuf {
-    std::env::var_os("STUDY_DIR").map_or_else(|| "/Users/me/Kuliah".into(), PathBuf::from)
+    std::env::var_os("STUDY_DIR").map_or_else(|| std::env::home_dir().expect("no home folder").join("Kuliah"), PathBuf::from)
 }
 
 fn local_today() -> NaiveDate {
