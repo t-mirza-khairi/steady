@@ -188,17 +188,17 @@
     const chosen = [...(picker.files ?? [])];
     // Lets the same file be chosen again after it was removed.
     picker.value = "";
-    await read(chosen);
+    await addFiles(chosen);
     focusField();
   }
 
   /** Adds a file from semester_4/ to the draft. Sends nothing. */
   export function attachMaterial(path: string) {
     focusField();
-    return read([invoke<ArrayBuffer>("read_material", { path }).then((content) => materialFile(path, content))]);
+    return addFiles([invoke<ArrayBuffer>("read_material", { path }).then((content) => materialFile(path, content))]);
   }
 
-  async function read(chosen: (File | Promise<File>)[]) {
+  async function addFiles(chosen: (File | Promise<File>)[]) {
     reading++;
     fileErrors = [];
     for (const f of chosen) {
@@ -408,9 +408,10 @@
     {/if}
     <input type="file" multiple hidden bind:this={picker} onchange={attach} />
     <div class="box">
+      <!-- Focus moves here from "Tanya Asisten", so a held Enter must not send. -->
       <textarea
         rows="1" aria-label="Pesan" placeholder="Tulis pesan" bind:value={draft} bind:this={field}
-        onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && sendDraft(e)}
+        onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.repeat ? e.preventDefault() : sendDraft(e))}
       ></textarea>
       <button type="button" class="quiet" aria-label="Lampirkan file" title="Lampirkan gambar, PDF, atau file teks" disabled={!!reading} onclick={() => picker.click()}><Icon name="plus" size={20} /></button>
       <!-- Each select is invisible on top of its label, because it cannot show an icon or its own colors. -->
