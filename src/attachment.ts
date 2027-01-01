@@ -1,5 +1,7 @@
-/** A file ready to send with a chat message. `data` is plain text for "text" and base64 for the others. */
-export type Attachment = { kind: "image" | "pdf" | "text"; name: string; data: string };
+import { invoke } from "@tauri-apps/api/core";
+
+/** A file ready to send with a chat message. `data` is plain text for "text" and base64 for the others. `office` marks text taken from Word or PowerPoint. */
+export type Attachment = { kind: "image" | "pdf" | "text"; name: string; data: string; office?: boolean };
 
 /** The same as `MAX_ATTACHMENT` in materials.rs. */
 const MAX_BYTES = 20_000_000;
@@ -49,15 +51,20 @@ export async function readAttachment(file: File): Promise<Attachment> {
   }
   const bytes = await file.arrayBuffer().catch((e) => { throw `${name} tidak bisa dibaca: ${e}`; });
   if (new TextDecoder("latin1").decode(bytes.slice(0, 5)) === "%PDF-") return { kind: "pdf", name, data: await base64(file) };
+  const office = /\.(docx|pptx)$/i.test(name);
   let data = "\0";
-  try {
-    data = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    // Not text; reported below.
+  if (office) {
+    data = await invoke<string>("office_text", bytes).catch((e) => { throw `${name} ${e}`; });
+  } else {
+    try {
+      data = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      // Not text; reported below.
+    }
   }
-  if (data.includes("\0")) throw `${name} tidak didukung. Pakai gambar, PDF, atau file teks. Word dan PowerPoint bisa disimpan sebagai PDF dulu.`;
+  if (data.includes("\0")) throw `${name} tidak didukung. Pakai gambar, PDF, Word (.docx), PowerPoint (.pptx), atau file teks.`;
   if (data.length > MAX_TEXT) throw `${name} terlalu panjang. Batasnya ${MAX_TEXT.toLocaleString("id-ID")} karakter.`;
-  return { kind: "text", name, data };
+  return { kind: "text", name, data, office };
 }
 
 /** Whether these fit in one message; Claude refuses requests over 32 MB. */

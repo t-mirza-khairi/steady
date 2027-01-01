@@ -1,8 +1,9 @@
 //! Every test uses a copy of the data in a temporary folder, never ~/Kuliah.
-use crate::{english, gym, labs, materials, presentations, records::*, reminder, review, chat, commands, mcp, plan, assignments, widget};
+use crate::{english, gym, labs, materials, office, presentations, records::*, reminder, review, chat, commands, mcp, plan, assignments, widget};
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 use serde_json::{json, Value};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1276,4 +1277,100 @@ fn widget_file_follows_the_data() {
     fs::write(d.join("tugas.md"), "rusak").unwrap();
     assert!(widget::update(&d, evening).unwrap());
     assert!(read()["Err"].as_str().unwrap().contains("tugas.md"));
+}
+
+/// An Office file with these parts, as path and XML.
+fn office_file(parts: &[(&str, &str)]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+    for (path, xml) in parts {
+        zip.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(xml.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+fn word_file(body: &str) -> Vec<u8> {
+    office_file(&[
+        // Word on the web really uses this name.
+        ("_rels/.rels", r#"<Relationships><Relationship Id="rId2" Type="http://x/core-properties" Target="docProps/core.xml"/><Relationship Id="rId1" Type="http://x/officeDocument" Target="/word/document2.xml"/></Relationships>"#),
+        ("word/document2.xml", &format!("<w:document><w:body>{body}</w:body></w:document>")),
+    ])
+}
+
+#[test]
+fn reads_text_from_word() {
+    let text = |body: &str| office::text(&word_file(body)).unwrap();
+    assert_eq!(
+        text(r#"<w:p><w:pPr><w:tabs><w:tab w:val="left"/></w:tabs></w:pPr><w:r><w:t>Hukum </w:t></w:r><w:r><w:t>R &amp; D &lt;&#233;&gt;</w:t><w:tab/><w:t>a</w:t><w:br/><w:t>b</w:t></w:r></w:p><w:p><w:r><w:t>Dua</w:t></w:r></w:p>"#),
+        "Hukum R & D <é>\ta\nb\nDua"
+    );
+    // One line per table row, with empty cells kept in place.
+    let cell = |t: &str| format!("<w:tc><w:p><w:r><w:t>{t}</w:t></w:r></w:p></w:tc>");
+    assert_eq!(text(&format!("<w:tbl><w:tr>{}{}</w:tr><w:tr>{}{}</w:tr></w:tbl>", cell("V"), cell("I"), cell(""), cell("2"))), "V\tI\n\t2");
+    // Text boxes and moved text are stored twice, and deleted text is still in the file.
+    assert_eq!(
+        text("<w:p><mc:AlternateContent><mc:Choice><w:t>kotak</w:t></mc:Choice><mc:Fallback><w:t>kotak</w:t></mc:Fallback></mc:AlternateContent><w:moveFrom><w:t>pindah</w:t></w:moveFrom><w:del><w:delText>hapus</w:delText></w:del></w:p>"),
+        "kotak"
+    );
+}
+
+/// `presentation` is the inside of presentation.xml; a slide's file name without its extension is also its relationship ID.
+fn powerpoint_file(presentation: &str, slides: &[(&str, &str)]) -> Vec<u8> {
+    let targets: String = slides.iter().map(|(name, _)| format!(r#"<Relationship Id="{name}" Type="http://x/slide" Target="slides/{name}.xml"/>"#)).collect();
+    let (presentation, targets) = (format!("<p:presentation {presentation}</p:presentation>"), format!("<Relationships>{targets}</Relationships>"));
+    let paths: Vec<_> = slides.iter().map(|(name, xml)| (format!("ppt/slides/{name}.xml"), *xml)).collect();
+    let mut parts = vec![
+        ("_rels/.rels", r#"<Relationships><Relationship Id="rId1" Type="http://x/officeDocument" Target="ppt/presentation.xml"/></Relationships>"#),
+        ("ppt/presentation.xml", &presentation),
+        ("ppt/_rels/presentation.xml.rels", &targets),
+    ];
+    parts.extend(paths.iter().map(|(path, xml)| (path.as_str(), *xml)));
+    office_file(&parts)
+}
+
+#[test]
+fn reads_text_from_powerpoint() {
+    let slide = |t: &str| format!("<p:sld><p:sp><a:p><a:pPr><a:tabLst><a:tab/></a:tabLst></a:pPr><a:r><a:t>{t}</a:t></a:r><a:br><a:rPr/></a:br><a:r><a:t>lanjut</a:t></a:r></a:p></p:sp></p:sld>");
+    let (closing, opening) = (slide("Penutup"), slide("Pembuka"));
+    // File names follow the order of creation, not the order of the slides.
+    let slides = [("slide1", closing.as_str()), ("slide10", &opening), ("slide2", r#"<p:sld><p:pic/><a:p><a:fld type="slidenum"><a:t>2</a:t></a:fld></a:p></p:sld>"#)];
+    // Sections list the slides again, without a relationship.
+    let order = r#"<p:sldIdLst><p:sldId id="256" r:id="slide10"/><p:sldId id="258" r:id="slide2"/><p:sldId id="257" r:id="slide1"/></p:sldIdLst><p:extLst><p14:sectionLst><p14:section><p14:sldIdLst><p14:sldId id="256"/></p14:sldIdLst></p14:section></p14:sectionLst></p:extLst>"#;
+    assert_eq!(
+        office::text(&powerpoint_file(&format!(">{order}"), &slides)).unwrap(),
+        "Slide 1:\nPembuka\nlanjut\n\nSlide 2:\n(tanpa teks)\n\nSlide 3:\nPenutup\nlanjut"
+    );
+    // The numbers match the ones on the slides when the owner changed where they start.
+    assert!(office::text(&powerpoint_file(&format!(r#"firstSlideNum="0">{order}"#), &slides)).unwrap().starts_with("Slide 0:\nPembuka"));
+}
+
+#[test]
+fn explains_why_an_office_file_cannot_be_read() {
+    let error = |content: &[u8]| office::text(content).unwrap_err();
+    let word = word_file("<w:p><w:r><w:t>Isi</w:t></w:r></w:p>");
+    let mut flipped = word.clone();
+    let at = flipped.windows(3).position(|w| w == b"PK\x01").unwrap() / 2;
+    flipped[at] ^= 0xff;
+    let other = office_file(&[("_rels/.rels", r#"<Relationships><Relationship Id="rId1" Type="http://x/officeDocument" Target="xl/workbook.xml"/></Relationships>"#), ("xl/workbook.xml", "<workbook/>")]);
+    for bad in [&b"bukan arsip"[..], &[], &word[..word.len() / 2], &flipped, &other, &office_file(&[("a.txt", "a")]), &word_file("<w:p></w:x>")] {
+        assert!(error(bad).contains("rusak"), "{}", error(bad));
+    }
+    // Word and PowerPoint put an encrypted file, and every .doc or .ppt, in this older container.
+    assert!(error(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1").contains("password"));
+
+    assert!(error(&word_file("<w:p><w:drawing/></w:p>")).contains("tidak berisi teks"));
+    let slides = powerpoint_file(r#"><p:sldId r:id="slide1"/>"#, &[("slide1", "<p:sld><p:pic/></p:sld>")]);
+    assert!(error(&slides).contains("tidak berisi teks"));
+}
+
+#[test]
+fn limits_what_an_office_file_unpacks_to() {
+    let bomb = word_file(&" ".repeat(20_000_001));
+    assert!(bomb.len() < 100_000);
+    assert!(office::text(&bomb).unwrap_err().contains("20 MB"));
+
+    // Slides count together, so many that each fit are refused too.
+    let ids = r#"<p:sldId r:id="slide1"/>"#.repeat(3);
+    let slides = powerpoint_file(&format!(">{ids}"), &[("slide1", &format!("<p:sld><a:t>a</a:t>{}</p:sld>", " ".repeat(8_000_000)))]);
+    assert!(office::text(&slides).unwrap_err().contains("20 MB"));
 }

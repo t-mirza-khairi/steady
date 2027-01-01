@@ -40,7 +40,7 @@ Halaman Asisten di aplikasi menjalankan `claude -p`, jadi Claude Code harus terp
 
 Percakapan kosong menampilkan paling banyak 4 saran pertanyaan dari data hari itu: tugas mendesak, kategori yang paling jauh di bawah target minggu ini, dan rencana yang belum tercapai hari ini, ditambah saran umum. Saran disusun tanpa memanggil model, dan klik langsung mengirimnya. Draf dan lampiran yang belum dikirim tetap ada.
 
-Tombol plus melampirkan gambar, PDF, atau file teks, paling banyak 20 MB per pesan. File hanya ikut di percakapan itu dan tidak disalin ke `~/Kuliah`. Gambar dikecilkan dan diubah ke JPEG dulu. Word dan PowerPoint harus disimpan sebagai PDF. Versi terminal tidak bisa melampirkan file.
+Tombol plus melampirkan gambar, PDF, Word (`.docx`), PowerPoint (`.pptx`), atau file teks, paling banyak 20 MB per pesan. File hanya ikut di percakapan itu dan tidak disalin ke `~/Kuliah`. Gambar dikecilkan dan diubah ke JPEG dulu. Dari Word dan PowerPoint hanya teks isinya yang dikirim, dengan nomor slide untuk PowerPoint. Gambar, diagram, grafik, catatan pembicara, dan catatan kaki tidak ikut. Versi terminal tidak bisa melampirkan file.
 
 "Tanya Asisten" di samping file di Materi melampirkan file itu ke draf, dengan batas yang sama. Isinya baru dikirim setelah Kirim ditekan.
 
